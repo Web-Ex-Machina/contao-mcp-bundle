@@ -1,20 +1,17 @@
 # CHANGELOG
 
-## 1.0.0 - 2026-12-29
+## [Unreleased]
 
 ### Added
-- Content element example (`SkeletonController` + Twig template) showing a `tl_skeleton` record.
-- Back end table example: `tl_skeleton` DCA, `SkeletonModel`, back end module.
-- EN / FR translations, used from PHP and Twig.
-- PHPUnit tests, PHPStan config, GitHub Actions CI (PHP 8.3 / 8.4), `composer ci` script.
-- `bin/rename-bundle.php` to rename the bundle in one command.
+- MCP server for Contao 5.7, built on the official `mcp/sdk`.
+- Two ways in: `contao:mcp:server` (stdio, for an AI on the same machine) and `/mcp` (HTTP, for a remote AI). HTTP is off until an admin enables it in the settings; it is rate limited and refuses foreign `Origin` headers.
+- Per-user tokens (`cmcp_…`), stored hashed, shown once, with scopes (`read`, `propose`) and an optional expiry. The AI acts with the user's own Contao rights.
+- Read tools: `list_sites`, `get_page_tree`, `get_page`, `get_article`, `list_files`, `list_proposals`.
+- `propose_change`: the AI never writes content, it files proposals (SEO title and description, article title and teaser, content headline/text/meta, file meta per language).
+- Back office: "AI proposals" review screen (approve, edit then approve, reject, bulk, conflict detection with "Apply anyway") and "My MCP tokens".
+- Applied proposals go through Contao versions (undo from the version history), `save_callback`s and cache invalidation.
+- User and group permissions "Use MCP" and "Review MCP proposals".
+- Extension points: tagged tools (`contao_mcp.tool`) and proposal targets (`contao_mcp.proposal_target`); field list configurable with `contao_mcp.fields`.
+- EN / FR translations.
 
-### Changed
-- Targets Contao 5.7, Symfony 7.4 and PHP 8.3; Rector uses the PHP 8.3 and Contao 5 sets.
-- Package renamed to `webexmachina/contao-skeleton-bundle`.
-- Back end page and menu entry labels are now translated.
-
-### Fixed
-- `composer rector-dry` used `--dryrun` instead of `--dry-run`.
-- Rector and ECS configs used options removed from current versions (`strictBooleans`, `strict`).
-- Menu listener crashed when there was no current request or no `content` node.
+Replaces `api-ai-wrapper-bundle` and `contao-webex-ai-bundle`.

@@ -1,80 +1,128 @@
-# Contao Skeleton Bundle
+# Contao MCP Bundle
 
-A starter bundle for Contao 5.7 (Symfony 7.4) and PHP 8.3+.
+Let any AI read your Contao site and suggest SEO and translation fixes, through the [Model Context Protocol](https://modelcontextprotocol.io). A human approves every change in the back office.
 
-Clone it, run the rename script, and you get a working bundle with examples and quality tools already set up.
+- Works with any MCP client: Claude Desktop, Claude Code, local models, cloud agents…
+- No AI inside, no AI API key: you bring your own AI.
+- The AI never writes content. It makes **proposals**; you approve, edit or reject them.
+- The AI acts with **your** Contao rights: page mounts, file mounts and field permissions apply.
 
 > [!WARNING]
 > This bundle is experimental, any contributions are welcome!
 
-## What's inside
+## Requirements
 
-| Example | Files |
+- Contao 5.7, PHP 8.3+
+
+## Installation
+
+```bash
+composer require webexmachina/contao-mcp-bundle
+```
+
+Then update the database (`contao:migrate` or the Contao Manager).
+
+## Setup
+
+1. **Rights.** In *Users* or *User groups*, section *MCP*: tick **Use MCP** (create tokens) and/or **Review MCP proposals**. Admins have both.
+2. **Token.** In the back office menu *MCP (AI) → My MCP tokens*, create a token. Copy it: it is shown once.
+   - *Read the site* is always on. Untick *Make proposals* for a read-only AI.
+3. **Connect your AI**, locally or remotely (below).
+4. **Review.** *MCP (AI) → AI proposals* lists the pending proposals.
+
+### Local AI (stdio)
+
+The AI runs the Contao console on the same machine.
+
+Claude Code:
+
+```bash
+claude mcp add contao --env CONTAO_MCP_TOKEN=cmcp_… -- php /path/to/site/vendor/bin/contao-console contao:mcp:server
+```
+
+Claude Desktop (`claude_desktop_config.json`):
+
+```json
+{
+    "mcpServers": {
+        "contao": {
+            "command": "php",
+            "args": ["/path/to/site/vendor/bin/contao-console", "contao:mcp:server"],
+            "env": { "CONTAO_MCP_TOKEN": "cmcp_…" }
+        }
+    }
+}
+```
+
+### Remote AI (HTTP)
+
+The HTTP endpoint is **off** after install. An admin turns it on in *System → Settings → MCP (AI access)*.
+
+```bash
+claude mcp add --transport http contao https://www.example.com/mcp --header "Authorization: Bearer cmcp_…"
+```
+
+- Answers only on the domains of your root pages (and `localhost`). Requests from a browser of another origin are refused.
+- Rate limits: 120 requests per minute per IP, 60 per token.
+
+## Tools
+
+| Tool | Scope | What it does |
+|---|---|---|
+| `list_sites` | read | Root pages (one per domain / language) |
+| `get_page_tree` | read | Sub pages at every depth (or `depth`) |
+| `get_page` | read | Page name (`title`), SEO title (`pageTitle`), SEO description, URL, articles |
+| `get_article` | read | Article and its content elements, text as HTML and plain text |
+| `list_files` | read | Files and their meta data per language; `missingAlt` finds images without alt text |
+| `list_proposals` | read | Your proposals and their status |
+| `propose_change` | propose | Proposes a new value for one field |
+
+Fields that can be proposed:
+
+| Target | Fields |
 |---|---|
-| Content element (Twig) | `src/Controller/ContentElement/SkeletonController.php`, `contao/templates/content_element/skeleton.html.twig`, `contao/dca/tl_content.php` |
-| Back end table + model | `contao/dca/tl_skeleton.php`, `src/Model/SkeletonModel.php`, `contao/config/config.php` |
-| Custom back end page + menu entry | `src/Controller/BackendSkeletonController.php`, `src/EventListener/SkeletonBackendMenuListener.php`, `contao/templates/skeleton_bundle/skeleton.html.twig` |
-| Translations (EN / FR) | `contao/languages/{en,fr}/*.php`, used from PHP (`TranslatorInterface`, domain `contao_*`) and Twig (`trans` filter) |
-| Tests | `tests/` (PHPUnit 11) |
-| CI | `.github/workflows/ci.yml` (PHP 8.3 and 8.4) |
+| `page` | `pageTitle`, `description` |
+| `article` | `title`, `teaser` |
+| `content` | `headline`, `text`; `alt`, `imageTitle`, `caption` if the element overwrites the file meta |
+| `file` (id = UUID, needs `language`) | `title`, `alt`, `caption` |
 
-The content element displays a published record of the `tl_skeleton` table, so the examples work together.
+For translations, the AI proposes on the matching item of the other language's site, or the file meta in that language.
 
-## Getting started
+Change the list in `config/config.yaml` (a type given here replaces its default list):
 
-### 1. Get the code
-
-Use the "Use this template" button on GitHub, or download the ZIP and extract it.
-
-### 2. Rename the bundle
-
-```bash
-php bin/rename-bundle.php --vendor=Acme --name=Blog
+```yaml
+contao_mcp:
+    fields:
+        page: [pageTitle, description, alias]
 ```
 
-This replaces `WebExMachina` / `Skeleton` / `skeleton` everywhere (namespaces, classes, table `tl_skeleton`, templates, file names) and sets the Composer package name (default `acme/contao-blog-bundle`, change it with `--package=`).
+## Review
 
-- `--dry-run` lists the changes without writing anything.
-- Without options, the script asks the questions.
-- Once done, the script deletes itself. `README.md`, `CHANGELOG.md` and `LICENSE` are not touched.
-- Then update the authors and homepage in `composer.json`, and the file header in `ecs.php`.
+- **Approve** writes the value like a save in the back office: a new version (undo from the version history), `save_callback`s, cache invalidation.
+- You can **edit** the proposed value before approving.
+- If someone changed the field since the proposal, it becomes a **conflict**: nothing is written, the screen shows the value now in the database. *Apply anyway* overwrites it on purpose.
+- A reviewer only sees and applies proposals they could edit themselves.
+- HTML is cleaned with the allowed tags of the settings; scripts are removed.
 
-### 3. Install the dependencies
+## For developers
 
-```bash
-composer update
-```
+Other bundles can add their own:
 
-### 4. Install it in a Contao project
+- **tools**: implement `WebExMachina\McpBundle\Tool\McpToolInterface` (autoconfigured, tag `contao_mcp.tool`);
+- **proposal targets** (e.g. products): implement `WebExMachina\McpBundle\Proposal\ProposalTargetInterface` (tag `contao_mcp.proposal_target`), and add its fields to `contao_mcp.fields`.
 
-Add the bundle as a path repository in the `composer.json` of your Contao 5.7 project, require it, then update the database (`contao:migrate`).
+The `mcp/sdk` classes are only used in `src/Mcp/` and the two entry points (`McpServerCommand`, `McpController`).
 
-## Quality tools
+### Quality tools
 
 | Command | What it does |
 |---|---|
-| `composer check-cs` | Check the coding standard (Contao Easy Coding Standard) |
-| `composer fix-cs` | Fix the coding standard |
-| `composer rector-dry` | Show the Rector changes without applying them |
-| `composer rector` | Apply the Rector changes |
+| `composer check-cs` / `composer fix-cs` | Coding standard (Contao Easy Coding Standard) |
+| `composer rector-dry` / `composer rector` | Rector |
 | `composer phpstan` | Static analysis (level 6) |
-| `composer test` | Run PHPUnit |
-| `composer ci` | Run all of the above, like the CI |
-
-> [!NOTE]
-> Version pins, to remove once Contao updates its tools:
-> - `symplify/easy-coding-standard` is pinned `<13.3.16`: newer versions dropped a fixer still used by the Contao coding standard.
-> - Rector uses the Contao 5 sets one by one (`CONTAO_50`, `CONTAO_51`, `CONTAO_53`) and the Symfony/Doctrine sets from the installed versions: the `UP_TO_CONTAO_5x` level sets of `contao/contao-rector` still use sets removed from Rector 2.6.2.
-
-## Troubleshooting
-
-- Use PHP 8.3+ with the `dom`, `intl` and `simplexml` extensions.
-- After renaming, run `composer dump-autoload` if classes are not found.
-
-## Contribution
-
-This bundle is experimental and contributions are welcome! If you find a bug or have suggestions for improvements, feel free to submit an issue or pull request.
+| `composer test` | PHPUnit |
+| `composer ci` | All of the above, like the CI |
 
 ## License
 
-This project is licensed under the [Apache 2.0](https://github.com/Web-Ex-Machina/contao-skeleton-bundle?tab=Apache-2.0-1-ov-file).
+[Apache 2.0](LICENSE)
