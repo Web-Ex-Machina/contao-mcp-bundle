@@ -1,0 +1,128 @@
+# Contao MCP Bundle
+
+Let any AI read your Contao site and suggest SEO and translation fixes, through the [Model Context Protocol](https://modelcontextprotocol.io). A human approves every change in the back office.
+
+- Works with any MCP client: Claude Desktop, Claude Code, local models, cloud agents…
+- No AI inside, no AI API key: you bring your own AI.
+- The AI never writes content. It makes **proposals**; you approve, edit or reject them.
+- The AI acts with **your** Contao rights: page mounts, file mounts and field permissions apply.
+
+> [!WARNING]
+> This bundle is experimental, any contributions are welcome!
+
+## Requirements
+
+- Contao 5.7, PHP 8.3+
+
+## Installation
+
+```bash
+composer require webexmachina/contao-mcp-bundle
+```
+
+Then update the database (`contao:migrate` or the Contao Manager).
+
+## Setup
+
+1. **Rights.** In *Users* or *User groups*, section *MCP*: tick **Use MCP** (create tokens) and/or **Review MCP proposals**. Admins have both.
+2. **Token.** In the back office menu *MCP (AI) → My MCP tokens*, create a token. Copy it: it is shown once.
+   - *Read the site* is always on. Untick *Make proposals* for a read-only AI.
+3. **Connect your AI**, locally or remotely (below).
+4. **Review.** *MCP (AI) → AI proposals* lists the pending proposals.
+
+### Local AI (stdio)
+
+The AI runs the Contao console on the same machine.
+
+Claude Code:
+
+```bash
+claude mcp add contao --env CONTAO_MCP_TOKEN=cmcp_… -- php /path/to/site/vendor/bin/contao-console contao:mcp:server
+```
+
+Claude Desktop (`claude_desktop_config.json`):
+
+```json
+{
+    "mcpServers": {
+        "contao": {
+            "command": "php",
+            "args": ["/path/to/site/vendor/bin/contao-console", "contao:mcp:server"],
+            "env": { "CONTAO_MCP_TOKEN": "cmcp_…" }
+        }
+    }
+}
+```
+
+### Remote AI (HTTP)
+
+The HTTP endpoint is **off** after install. An admin turns it on in *System → Settings → MCP (AI access)*.
+
+```bash
+claude mcp add --transport http contao https://www.example.com/mcp --header "Authorization: Bearer cmcp_…"
+```
+
+- Answers only on the domains of your root pages (and `localhost`). Requests from a browser of another origin are refused.
+- Rate limits: 120 requests per minute per IP, 60 per token.
+
+## Tools
+
+| Tool | Scope | What it does |
+|---|---|---|
+| `list_sites` | read | Root pages (one per domain / language) |
+| `get_page_tree` | read | Sub pages at every depth (or `depth`) |
+| `get_page` | read | Page name (`title`), SEO title (`pageTitle`), SEO description, URL, articles |
+| `get_article` | read | Article and its content elements, text as HTML and plain text |
+| `list_files` | read | Files and their meta data per language; `missingAlt` finds images without alt text |
+| `list_proposals` | read | Your proposals and their status |
+| `propose_change` | propose | Proposes a new value for one field |
+
+Fields that can be proposed:
+
+| Target | Fields |
+|---|---|
+| `page` | `pageTitle`, `description` |
+| `article` | `title`, `teaser` |
+| `content` | `headline`, `text`; `alt`, `imageTitle`, `caption` if the element overwrites the file meta |
+| `file` (id = UUID, needs `language`) | `title`, `alt`, `caption` |
+
+For translations, the AI proposes on the matching item of the other language's site, or the file meta in that language.
+
+Change the list in `config/config.yaml` (a type given here replaces its default list):
+
+```yaml
+contao_mcp:
+    fields:
+        page: [pageTitle, description, alias]
+```
+
+## Review
+
+- **Approve** writes the value like a save in the back office: a new version (undo from the version history), `save_callback`s, cache invalidation.
+- You can **edit** the proposed value before approving.
+- If someone changed the field since the proposal, it becomes a **conflict**: nothing is written, the screen shows the value now in the database. *Apply anyway* overwrites it on purpose.
+- A reviewer only sees and applies proposals they could edit themselves.
+- HTML is cleaned with the allowed tags of the settings; scripts are removed.
+
+## For developers
+
+Other bundles can add their own:
+
+- **tools**: implement `WebExMachina\McpBundle\Tool\McpToolInterface` (autoconfigured, tag `contao_mcp.tool`);
+- **proposal targets** (e.g. products): implement `WebExMachina\McpBundle\Proposal\ProposalTargetInterface` (tag `contao_mcp.proposal_target`), and add its fields to `contao_mcp.fields`.
+
+The `mcp/sdk` classes are only used in `src/Mcp/` and the two entry points (`McpServerCommand`, `McpController`).
+
+### Quality tools
+
+| Command | What it does |
+|---|---|
+| `composer check-cs` / `composer fix-cs` | Coding standard (Contao Easy Coding Standard) |
+| `composer rector-dry` / `composer rector` | Rector |
+| `composer phpstan` | Static analysis (level 6) |
+| `composer test` | PHPUnit |
+| `composer ci` | All of the above, like the CI |
+
+## License
+
+[Apache 2.0](LICENSE)

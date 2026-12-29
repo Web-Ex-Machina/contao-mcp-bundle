@@ -1,0 +1,242 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * MCP Bundle for Contao Open Source CMS
+ * @author     Web Ex Machina
+ *
+ * @see        https://github.com/Web-Ex-Machina/contao-mcp-bundle/
+ * @license    https://www.apache.org/licenses/LICENSE-2.0 Apache 2.0
+ */
+
+namespace WebExMachina\McpBundle\Proposal;
+
+use Contao\BackendUser;
+use Contao\CoreBundle\Framework\ContaoFramework;
+use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use WebExMachina\McpBundle\Model\McpProposalModel;
+use WebExMachina\McpBundle\Model\McpTokenModel;
+use WebExMachina\McpBundle\Tool\ToolException;
+
+class ProposalService
+{
+    /**
+     * @var array<string, ProposalTargetInterface>
+     */
+    private array $targets = [];
+
+    /**
+     * @param iterable<ProposalTargetInterface> $targets
+     */
+    public function __construct(
+        #[AutowireIterator('contao_mcp.proposal_target')]
+        iterable $targets,
+        private readonly ContaoFramework $framework,
+    ) {
+        foreach ($targets as $target) {
+            $this->targets[$target->getType()] = $target;
+        }
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function getTargetTypes(): array
+    {
+        return array_keys($this->targets);
+    }
+
+    public function getTarget(string $type): ProposalTargetInterface|null
+    {
+        return $this->targets[$type] ?? null;
+    }
+
+    /**
+     * Stores a pending proposal for the token's user. Never changes the content itself.
+     *
+     * @throws ToolException
+     */
+    public function propose(McpTokenModel $token, string $type, string $id, string $field, string|null $language, string $value, string|null $reason): McpProposalModel
+    {
+        $target = $this->targets[$type] ?? throw new ToolException(\sprintf('Unknown target "%s". Use one of: %s.', $type, implode(', ', $this->getTargetTypes())));
+
+        if (! \in_array($field, $target->getAllowedFields(), true)) {
+            throw new ToolException(\sprintf('Field "%s" cannot be changed on a %s. Allowed: %s.', $field, $type, implode(', ', $target->getAllowedFields())));
+        }
+
+        if ($target->requiresLanguage() && ! $language) {
+            throw new ToolException(\sprintf('A language is required for %s meta data.', $type));
+        }
+
+        $language = $target->requiresLanguage() ? (string) $language : '';
+
+        // The stored ID is the record's own ("05" and "5" are the same page)
+        $id = $target->canonicalId($id) ?? throw new ToolException(\sprintf('%s not found or not accessible.', ucfirst($type)));
+        $old = (string) $target->readValue($id, $field, $language);
+
+        if (! $target->canEdit($id, $field)) {
+            throw new ToolException(\sprintf('You may not change "%s" of %s %s.', $field, $type, $id));
+        }
+
+        $new = $target->normalize($id, $field, $value);
+
+        if ($new === $old) {
+            throw new ToolException('The proposed value is the current value.');
+        }
+
+        // A new proposal replaces the same user's pending one; proposals of other users stay
+        $proposal = $this->framework->getAdapter(McpProposalModel::class)->findOneBy(
+            ['user=?', 'target_type=?', 'target_id=?', 'field=?', 'language=?', 'status=?'],
+            [(int) $token->pid, $type, $id, $field, $language, ProposalStatus::Pending->value],
+        ) ?? $this->framework->createInstance(McpProposalModel::class);
+
+        $proposal->tstamp = time();
+        $proposal->token = (int) $token->id;
+        $proposal->user = (int) $token->pid;
+        $proposal->target_type = $type;
+        $proposal->target_table = $target->getTable();
+        $proposal->target_id = $id;
+        $proposal->field = $field;
+        $proposal->language = $language;
+        $proposal->old_value = $old;
+        $proposal->new_value = $new;
+        $proposal->reason = $reason;
+        $proposal->status = ProposalStatus::Pending->value;
+        $proposal->save();
+
+        return $proposal;
+    }
+
+    /**
+     * Applies a proposal for the logged in reviewer. Returns Conflict without writing
+     * if the live value changed since the proposal was made, unless $force is set.
+     *
+     * @throws AccessDeniedException if the reviewer may not edit the target
+     */
+    public function approve(McpProposalModel $proposal, BackendUser $reviewer, string|null $editedValue = null, bool $force = false): ProposalStatus
+    {
+        $this->assertReviewable($proposal);
+
+        $target = $this->targets[$proposal->target_type] ?? throw new \RuntimeException(\sprintf('Unknown target "%s".', $proposal->target_type));
+        $id = (string) $proposal->target_id;
+        $field = (string) $proposal->field;
+        $language = (string) $proposal->language;
+
+        if (! $target->canEdit($id, $field)) {
+            throw new AccessDeniedException(\sprintf('You may not change "%s" of %s %s.', $field, $proposal->target_type, $id));
+        }
+
+        $live = $target->readValue($id, $field, $language);
+
+        // A deleted record cannot be forced
+        if ($live === null || ($live !== (string) $proposal->old_value && ! $force)) {
+            return $this->review($proposal, $reviewer, ProposalStatus::Conflict);
+        }
+
+        if ($editedValue !== null) {
+            $proposal->new_value = $target->normalize($id, $field, $editedValue);
+        }
+
+        $target->apply($id, $field, $language, (string) $proposal->new_value);
+
+        return $this->review($proposal, $reviewer, ProposalStatus::Approved);
+    }
+
+    public function reject(McpProposalModel $proposal, BackendUser $reviewer): void
+    {
+        $this->assertReviewable($proposal);
+        $this->review($proposal, $reviewer, ProposalStatus::Rejected);
+    }
+
+    /**
+     * Proposals the logged in reviewer could apply.
+     *
+     * @param array{status?: string, type?: string, root?: int} $filters
+     *
+     * @return list<McpProposalModel>
+     */
+    public function findReviewable(array $filters = []): array
+    {
+        $columns = [];
+        $values = [];
+
+        if (! empty($filters['status'])) {
+            $columns[] = 'status=?';
+            $values[] = $filters['status'];
+        }
+
+        if (! empty($filters['type'])) {
+            $columns[] = 'target_type=?';
+            $values[] = $filters['type'];
+        }
+
+        $adapter = $this->framework->getAdapter(McpProposalModel::class);
+        $options = ['order' => 'tstamp DESC',
+            'limit' => 500];
+
+        // findBy() needs at least one column
+        $found = $columns === [] ? $adapter->findAll($options) : $adapter->findBy($columns, $values, $options);
+        $result = [];
+
+        foreach ($found ?? [] as $proposal) {
+            $target = $this->targets[$proposal->target_type] ?? null;
+
+            if (! $target || ! $target->canEdit((string) $proposal->target_id, (string) $proposal->field)) {
+                continue;
+            }
+
+            if (! empty($filters['root']) && $target->getRootPageId((string) $proposal->target_id) !== (int) $filters['root']) {
+                continue;
+            }
+
+            $result[] = $proposal;
+        }
+
+        return $result;
+    }
+
+    /**
+     * The given proposals, if the logged in reviewer could apply them.
+     *
+     * @param list<int> $ids
+     *
+     * @return list<McpProposalModel>
+     */
+    public function findReviewableByIds(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        $result = [];
+
+        foreach ($this->framework->getAdapter(McpProposalModel::class)->findMultipleByIds($ids) ?? [] as $proposal) {
+            $target = $this->targets[$proposal->target_type] ?? null;
+
+            if ($target && $target->canEdit((string) $proposal->target_id, (string) $proposal->field)) {
+                $result[] = $proposal;
+            }
+        }
+
+        return $result;
+    }
+
+    private function assertReviewable(McpProposalModel $proposal): void
+    {
+        if (! \in_array($proposal->status, [ProposalStatus::Pending->value, ProposalStatus::Conflict->value], true)) {
+            throw new \LogicException(\sprintf('Proposal %d was already reviewed.', $proposal->id));
+        }
+    }
+
+    private function review(McpProposalModel $proposal, BackendUser $reviewer, ProposalStatus $status): ProposalStatus
+    {
+        $proposal->status = $status->value;
+        $proposal->reviewed_by = (int) $reviewer->id;
+        $proposal->reviewed_at = time();
+        $proposal->save();
+
+        return $status;
+    }
+}

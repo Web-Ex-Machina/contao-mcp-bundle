@@ -1,0 +1,103 @@
+{% extends "@Contao/be_main" %}
+{% trans_default_domain 'contao_mcp' %}
+
+{% set edit_params = {
+    page: {do: 'page', act: 'edit'},
+    article: {do: 'article', act: 'edit'},
+    content: {do: 'article', table: 'tl_content', act: 'edit'},
+} %}
+
+{% block main_content %}
+  {{ messages|raw }}
+
+  <div class="tl_panel cf">
+    <form method="get" class="tl_form">
+      <div class="tl_filter tl_subpanel">
+        <strong>{{ 'MCP.filter'|trans }}:</strong>
+        <select name="status" class="tl_select" onchange="this.form.submit()">
+          {% for status in statuses %}
+            <option value="{{ status }}"{% if filters.status|default('') == status %} selected{% endif %}>{{ ('MCP.status_' ~ status)|trans }}</option>
+          {% endfor %}
+        </select>
+        <select name="type" class="tl_select" onchange="this.form.submit()">
+          <option value="">{{ 'MCP.type'|trans }}: {{ 'MCP.all'|trans }}</option>
+          {% for type in types %}
+            <option value="{{ type }}"{% if filters.type|default('') == type %} selected{% endif %}>{{ type }}</option>
+          {% endfor %}
+        </select>
+        <input type="number" name="root" class="tl_text" min="1" placeholder="{{ 'MCP.site'|trans }}" value="{{ filters.root|default('') }}" style="width:8em">
+        <button type="submit" class="tl_submit">{{ 'MCP.filter'|trans }}</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="tl_listing_container">
+    {% if proposals is empty %}
+      <p class="tl_empty">{{ 'MCP.empty'|trans }}</p>
+    {% else %}
+      <form method="post" class="tl_form">
+        <input type="hidden" name="REQUEST_TOKEN" value="{{ requestToken }}">
+        <table class="tl_listing">
+          <thead>
+            <tr>
+              <th class="tl_folder_tlist"></th>
+              <th class="tl_folder_tlist">{{ 'MCP.target'|trans }}</th>
+              <th class="tl_folder_tlist">{{ 'MCP.field'|trans }}</th>
+              <th class="tl_folder_tlist">{{ 'MCP.old'|trans }}</th>
+              <th class="tl_folder_tlist">{{ 'MCP.new'|trans }}</th>
+              <th class="tl_folder_tlist">{{ 'MCP.reason'|trans }}</th>
+              <th class="tl_folder_tlist">{{ 'MCP.by'|trans }}</th>
+              <th class="tl_folder_tlist">{{ 'MCP.actions'|trans }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in proposals %}
+              <tr class="hover-row">
+                <td class="tl_file_list">
+                  {% if p.status in ['pending', 'conflict'] %}<input type="checkbox" name="ids[]" value="{{ p.id }}" class="tl_checkbox">{% endif %}
+                </td>
+                <td class="tl_file_list">
+                  {{ p.type }} {{ p.targetId }}
+                  {% if edit_params[p.type] is defined %}
+                    <br><a href="{{ path('contao_backend', edit_params[p.type]|merge({id: p.targetId})) }}">{{ 'MCP.edit'|trans }}</a>
+                  {% endif %}
+                </td>
+                <td class="tl_file_list">{{ p.field }}{% if p.language %} ({{ p.language }}){% endif %}</td>
+                <td class="tl_file_list">
+                  {% if p.html %}<pre style="white-space:pre-wrap">{{ p.old }}</pre>{% else %}{{ p.old }}{% endif %}
+                  {% if p.live is not null %}
+                    <p class="tl_error"><strong>{{ 'MCP.live'|trans }}:</strong></p>
+                    {% if p.html %}<pre style="white-space:pre-wrap">{{ p.live }}</pre>{% else %}<p>{{ p.live }}</p>{% endif %}
+                  {% endif %}
+                </td>
+                <td class="tl_file_list">
+                  {% if p.status in ['pending', 'conflict'] %}
+                    <textarea name="value[{{ p.id }}]" class="tl_textarea" rows="{{ p.html ? 6 : 2 }}" cols="40">{{ p.new }}</textarea>
+                  {% else %}
+                    {{ p.new }}
+                  {% endif %}
+                </td>
+                <td class="tl_file_list">{{ p.reason }}</td>
+                <td class="tl_file_list">{{ p.user }}<br>{{ p.date|date('Y-m-d H:i') }}<br>{{ ('MCP.status_' ~ p.status)|trans }}</td>
+                <td class="tl_file_list">
+                  {% if p.status == 'pending' %}
+                    <button type="submit" name="row_action" value="approve|{{ p.id }}" class="tl_submit">{{ 'MCP.approve'|trans }}</button>
+                  {% elseif p.status == 'conflict' %}
+                    <button type="submit" name="row_action" value="force|{{ p.id }}" class="tl_submit">{{ 'MCP.force'|trans }}</button>
+                  {% endif %}
+                  {% if p.status in ['pending', 'conflict'] %}
+                    <button type="submit" name="row_action" value="reject|{{ p.id }}" class="tl_submit">{{ 'MCP.reject'|trans }}</button>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        <div class="tl_submit_container">
+          <button type="submit" name="bulk_action" value="approve" class="tl_submit">{{ 'MCP.approve_selected'|trans }}</button>
+          <button type="submit" name="bulk_action" value="reject" class="tl_submit">{{ 'MCP.reject_selected'|trans }}</button>
+        </div>
+      </form>
+    {% endif %}
+  </div>
+{% endblock %}

@@ -1,0 +1,78 @@
+{% extends "@Contao/be_main" %}
+{% trans_default_domain 'contao_mcp' %}
+
+{% block main_content %}
+  {{ messages|raw }}
+
+  <div class="tl_listing_container">
+    {% if newToken %}
+      <div class="tl_confirm" style="margin-bottom:18px">
+        <p>{{ 'MCP.token_once'|trans }}</p>
+        <input type="text" class="tl_text" readonly value="{{ newToken }}" onclick="this.select()" style="font-family:monospace">
+      </div>
+    {% endif %}
+
+    <p class="tl_help">{{ 'MCP.connect_help'|trans }}</p>
+
+    <table class="tl_listing">
+      <thead>
+        <tr>
+          <th class="tl_folder_tlist">{{ 'MCP.name'|trans }}</th>
+          <th class="tl_folder_tlist">{{ 'MCP.token'|trans }}</th>
+          <th class="tl_folder_tlist">{{ 'MCP.scopes'|trans }}</th>
+          {% if isAdmin %}<th class="tl_folder_tlist">{{ 'MCP.user'|trans }}</th>{% endif %}
+          <th class="tl_folder_tlist">{{ 'MCP.expires'|trans }}</th>
+          <th class="tl_folder_tlist">{{ 'MCP.last_used'|trans }}</th>
+          <th class="tl_folder_tlist"></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in tokens %}
+          <tr class="hover-row">
+            <td class="tl_file_list">{{ t.name }}</td>
+            <td class="tl_file_list"><code>{{ t.prefix }}</code></td>
+            <td class="tl_file_list">{% for s in t.scopes %}{{ ('MCP.scope_' ~ s)|trans }}{% if not loop.last %}, {% endif %}{% endfor %}</td>
+            {% if isAdmin %}<td class="tl_file_list">{{ t.user }}</td>{% endif %}
+            <td class="tl_file_list">{{ t.expires ? t.expires|date('Y-m-d') : 'MCP.never'|trans }}</td>
+            <td class="tl_file_list">{{ t.lastUsed ? t.lastUsed|date('Y-m-d H:i') : '–' }}</td>
+            <td class="tl_file_list">
+              <form method="post" onsubmit="return confirm('{{ 'MCP.revoke_confirm'|trans|e('js') }}')">
+                <input type="hidden" name="REQUEST_TOKEN" value="{{ requestToken }}">
+                <input type="hidden" name="action" value="revoke">
+                <input type="hidden" name="id" value="{{ t.id }}">
+                <button type="submit" class="tl_submit">{{ 'MCP.revoke'|trans }}</button>
+              </form>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td class="tl_file_list" colspan="7">{{ 'MCP.no_tokens'|trans }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <form method="post" class="tl_form" style="margin-top:24px">
+      <input type="hidden" name="REQUEST_TOKEN" value="{{ requestToken }}">
+      <input type="hidden" name="action" value="create">
+      <fieldset class="tl_tbox">
+        <legend>{{ 'MCP.new_token'|trans }}</legend>
+        <div class="widget">
+          <h3><label for="mcp_name">{{ 'MCP.name'|trans }}</label></h3>
+          <input type="text" id="mcp_name" name="name" class="tl_text" maxlength="255" placeholder="{{ 'MCP.name_placeholder'|trans }}" required>
+        </div>
+        <div class="widget">
+          <h3>{{ 'MCP.scopes'|trans }}</h3>
+          {% for s in scopes %}
+            <label><input type="checkbox" name="scopes[]" value="{{ s }}" class="tl_checkbox" checked{% if s == 'read' %} disabled{% endif %}> {{ ('MCP.scope_' ~ s)|trans }}</label><br>
+          {% endfor %}
+        </div>
+        <div class="widget">
+          <h3><label for="mcp_expires">{{ 'MCP.expires'|trans }}</label></h3>
+          <input type="date" id="mcp_expires" name="expires" class="tl_text">
+        </div>
+      </fieldset>
+      <div class="tl_submit_container">
+        <button type="submit" class="tl_submit">{{ 'MCP.create'|trans }}</button>
+      </div>
+    </form>
+  </div>
+{% endblock %}
