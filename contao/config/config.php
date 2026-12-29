@@ -16,3 +16,6 @@ use WebExMachina\McpBundle\Model\McpTokenModel;
 // Models
 $GLOBALS['TL_MODELS']['tl_mcp_token'] = McpTokenModel::class;
 $GLOBALS['TL_MODELS']['tl_mcp_proposal'] = McpProposalModel::class;
+
+// Merge the "mcp" permission of user groups into their users
+$GLOBALS['TL_PERMISSIONS'][] = 'mcp';
