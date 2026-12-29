@@ -10,7 +10,9 @@ declare(strict_types=1);
  * @license    https://www.apache.org/licenses/LICENSE-2.0 Apache 2.0
  */
 
+use WebExMachina\McpBundle\Model\McpProposalModel;
 use WebExMachina\McpBundle\Model\McpTokenModel;
 
 // Models
 $GLOBALS['TL_MODELS']['tl_mcp_token'] = McpTokenModel::class;
+$GLOBALS['TL_MODELS']['tl_mcp_proposal'] = McpProposalModel::class;

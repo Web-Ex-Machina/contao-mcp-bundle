@@ -65,4 +65,31 @@ final class McpBundleTest extends TestCase
             'limit' => 60,
             'interval' => '1 minute'], $limiters['contao_mcp_token']);
     }
+
+    public function testDefaultFieldWhitelist(): void
+    {
+        $container = new ContainerBuilder(new ParameterBag(['kernel.environment' => 'test',
+            'kernel.build_dir' => sys_get_temp_dir()]));
+        (new McpBundle())->getContainerExtension()?->load([], $container);
+
+        $this->assertSame(
+            [
+                'page' => ['pageTitle', 'description'],
+                'article' => ['title', 'teaser'],
+                'content' => ['headline', 'text', 'alt', 'imageTitle', 'caption'],
+                'file' => ['title', 'alt', 'caption'],
+            ],
+            $container->getParameter('contao_mcp.fields'),
+        );
+    }
+
+    public function testFieldWhitelistCanBeExtended(): void
+    {
+        $container = new ContainerBuilder(new ParameterBag(['kernel.environment' => 'test',
+            'kernel.build_dir' => sys_get_temp_dir()]));
+        (new McpBundle())->getContainerExtension()?->load([['fields' => ['page' => ['pageTitle', 'description', 'alias']]]], $container);
+
+        $this->assertSame(['pageTitle', 'description', 'alias'], $container->getParameter('contao_mcp.fields')['page']);
+        $this->assertSame(['title', 'teaser'], $container->getParameter('contao_mcp.fields')['article']);
+    }
 }

@@ -1,0 +1,59 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * MCP Bundle for Contao Open Source CMS
+ * @author     Web Ex Machina
+ *
+ * @see        https://github.com/Web-Ex-Machina/contao-mcp-bundle/
+ * @license    https://www.apache.org/licenses/LICENSE-2.0 Apache 2.0
+ */
+
+namespace WebExMachina\McpBundle\Proposal\Target;
+
+use Contao\StringUtil;
+
+/**
+ * Meta data (title, alt, caption) of a file, per language. The ID is the file UUID.
+ */
+class FileTarget extends AbstractTarget
+{
+    public function getType(): string
+    {
+        return 'file';
+    }
+
+    public function getTable(): string
+    {
+        return 'tl_files';
+    }
+
+    public function requiresLanguage(): bool
+    {
+        return true;
+    }
+
+    public function readValue(string $id, string $field, string $language): string|null
+    {
+        $row = $this->row($id);
+
+        if ($row === null) {
+            return null;
+        }
+
+        return (string) (StringUtil::deserialize($row['meta'] ?? null, true)[$language][$field] ?? '');
+    }
+
+    public function canEdit(string $id, string $field): bool
+    {
+        $row = $this->row($id);
+
+        return $row !== null && $this->permissions->canEditFile((string) $row['path']);
+    }
+
+    protected function row(string $id): array|null
+    {
+        return $this->reader->file($id);
+    }
+}

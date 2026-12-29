@@ -48,8 +48,14 @@ class Permissions
         return $this->authorizationChecker->isGranted(ContaoCorePermissions::USER_CAN_ACCESS_PATH, $path);
     }
 
+    /**
+     * File meta data is edited with the file properties, which needs the
+     * "edit/rename" right.
+     */
     public function canEditFile(string $path): bool
     {
-        return $this->canAccessPath($path) && $this->authorizationChecker->isGranted(ContaoCorePermissions::USER_CAN_EDIT_FILE);
+        return $this->canAccessPath($path)
+            && $this->authorizationChecker->isGranted(ContaoCorePermissions::USER_CAN_RENAME_FILE, $path)
+            && $this->authorizationChecker->isGranted(ContaoCorePermissions::USER_CAN_EDIT_FIELD_OF_TABLE, 'tl_files::meta');
     }
 }
