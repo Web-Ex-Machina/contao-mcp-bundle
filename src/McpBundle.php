@@ -21,6 +21,25 @@ class McpBundle extends AbstractBundle
 {
     protected string $extensionAlias = 'contao_mcp';
 
+    public function prependExtension(ContainerConfigurator $containerConfigurator, ContainerBuilder $containerBuilder): void
+    {
+        // Limits of the HTTP endpoint, per client IP and per token
+        $containerBuilder->prependExtensionConfig('framework', [
+            'rate_limiter' => [
+                'contao_mcp_ip' => [
+                    'policy' => 'sliding_window',
+                    'limit' => 120,
+                    'interval' => '1 minute',
+                ],
+                'contao_mcp_token' => [
+                    'policy' => 'sliding_window',
+                    'limit' => 60,
+                    'interval' => '1 minute',
+                ],
+            ],
+        ]);
+    }
+
     /**
      * @param array<mixed> $config
      */

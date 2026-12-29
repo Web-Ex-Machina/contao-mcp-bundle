@@ -13,7 +13,9 @@ declare(strict_types=1);
 namespace WebExMachina\McpBundle\Tests;
 
 use PHPUnit\Framework\TestCase;
+use Symfony\Bundle\FrameworkBundle\DependencyInjection\FrameworkExtension;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Extension\PrependExtensionInterface;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBag;
 use WebExMachina\McpBundle\McpBundle;
 
@@ -41,5 +43,26 @@ final class McpBundleTest extends TestCase
         $bundle->getContainerExtension()->load([], $container);
 
         $this->assertIsString($container->getParameter('contao_mcp.version'));
+    }
+
+    public function testPrependsRateLimiters(): void
+    {
+        $container = new ContainerBuilder(new ParameterBag(['kernel.environment' => 'test',
+            'kernel.build_dir' => sys_get_temp_dir()]));
+        $container->registerExtension(new FrameworkExtension());
+        $bundle = new McpBundle();
+        $container->registerExtension($bundle->getContainerExtension());
+        $extension = $bundle->getContainerExtension();
+        $this->assertInstanceOf(PrependExtensionInterface::class, $extension);
+        $extension->prepend($container);
+
+        $limiters = $container->getExtensionConfig('framework')[0]['rate_limiter'];
+
+        $this->assertSame(['policy' => 'sliding_window',
+            'limit' => 120,
+            'interval' => '1 minute'], $limiters['contao_mcp_ip']);
+        $this->assertSame(['policy' => 'sliding_window',
+            'limit' => 60,
+            'interval' => '1 minute'], $limiters['contao_mcp_token']);
     }
 }
