@@ -70,7 +70,8 @@ final class McpServerCommandTest extends ContaoTestCase
         $provider = $this->createStub(UserProviderInterface::class);
         $provider
             ->method('loadUserByIdentifier')
-            ->willReturn($this->createClassWithPropertiesStub(BackendUser::class, ['id' => 3]))
+            ->willReturn($this->createClassWithPropertiesStub(BackendUser::class, ['id' => 3,
+                'admin' => true]))
         ;
 
         $tokenStorage = new TokenStorage();

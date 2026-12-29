@@ -41,7 +41,11 @@ class UserContext
     ) {
     }
 
-    public function login(McpTokenModel $token): BackendUser
+    /**
+     * Returns null if the user no longer has the "Use MCP" right: removing the right
+     * stops their tokens.
+     */
+    public function login(McpTokenModel $token): BackendUser|null
     {
         $model = $this->framework->getAdapter(UserModel::class)->findById((int) $token->pid);
 
@@ -53,6 +57,10 @@ class UserContext
 
         if (! $user instanceof BackendUser) {
             throw new \RuntimeException('MCP tokens belong to back end users only.');
+        }
+
+        if (! McpAccess::canUse($user)) {
+            return null;
         }
 
         $this->tokenStorage->setToken(new UsernamePasswordToken($user, 'contao_backend', $user->getRoles()));

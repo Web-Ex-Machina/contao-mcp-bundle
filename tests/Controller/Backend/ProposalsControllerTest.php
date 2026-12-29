@@ -83,6 +83,34 @@ final class ProposalsControllerTest extends ContaoTestCase
         $this->assertSame('Changed by a human', $this->rendered['proposals'][0]['live']);
     }
 
+    public function testPlainValuesAreShownDecoded(): void
+    {
+        $proposal = $this->createClassWithPropertiesStub(McpProposalModel::class, [
+            'id' => 1,
+            'user' => 3,
+            'target_type' => 'page',
+            'target_table' => 'tl_page',
+            'target_id' => '10',
+            'field' => 'pageTitle',
+            'language' => '',
+            'old_value' => 'Old',
+            'new_value' => 'Say &#34;hi&#34; &#60;3',
+            'reason' => '',
+            'status' => 'pending',
+            'tstamp' => 1767000000,
+        ]);
+
+        $service = $this->createStub(ProposalService::class);
+        $service
+            ->method('findReviewable')
+            ->willReturn([$proposal])
+        ;
+
+        $this->controller($service, $this->user(mcp: ['review']))($this->get());
+
+        $this->assertSame('Say "hi" <3', $this->rendered['proposals'][0]['new']);
+    }
+
     public function testListsReviewableProposals(): void
     {
         $proposal = $this->proposal(1);
@@ -118,7 +146,7 @@ final class ProposalsControllerTest extends ContaoTestCase
     {
         $service = $this->createMock(ProposalService::class);
         $service
-            ->method('findReviewable')
+            ->method('findReviewableByIds')
             ->willReturn([$this->proposal(1)])
         ;
 
@@ -140,7 +168,7 @@ final class ProposalsControllerTest extends ContaoTestCase
     {
         $service = $this->createMock(ProposalService::class);
         $service
-            ->method('findReviewable')
+            ->method('findReviewableByIds')
             ->willReturn([$this->proposal(1), $this->proposal(2), $this->proposal(3)])
         ;
 
@@ -158,7 +186,7 @@ final class ProposalsControllerTest extends ContaoTestCase
     {
         $service = $this->createMock(ProposalService::class);
         $service
-            ->method('findReviewable')
+            ->method('findReviewableByIds')
             ->willReturn([$this->proposal(1), $this->proposal(2)])
         ;
         $service
@@ -180,7 +208,7 @@ final class ProposalsControllerTest extends ContaoTestCase
     {
         $service = $this->createMock(ProposalService::class);
         $service
-            ->method('findReviewable')
+            ->method('findReviewableByIds')
             ->willReturn([$this->proposal(1)])
         ;
 

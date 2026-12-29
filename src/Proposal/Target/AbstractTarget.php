@@ -15,6 +15,8 @@ namespace WebExMachina\McpBundle\Proposal\Target;
 use Contao\CoreBundle\Cache\CacheTagManager;
 use Contao\CoreBundle\Framework\ContaoFramework;
 use Contao\DcaLoader;
+use Contao\Input;
+use Contao\InputEncodingMode;
 use Contao\PageModel;
 use Contao\System;
 use Contao\Versions;
@@ -52,6 +54,13 @@ abstract class AbstractTarget implements ProposalTargetInterface
         return false;
     }
 
+    public function canonicalId(string $id): string|null
+    {
+        $row = $this->row($id);
+
+        return $row === null ? null : (string) $row['id'];
+    }
+
     public function readValue(string $id, string $field, string $language): string|null
     {
         $row = $this->row($id);
@@ -68,7 +77,7 @@ abstract class AbstractTarget implements ProposalTargetInterface
 
     public function normalize(string $id, string $field, string $value): string
     {
-        return $this->plain($value);
+        return $this->plain($value, $field);
     }
 
     public function getRootPageId(string $id): int|null
@@ -136,8 +145,19 @@ abstract class AbstractTarget implements ProposalTargetInterface
         return $page instanceof PageModel ? (int) $page->rootId : null;
     }
 
-    protected function plain(string $value): string
+    /**
+     * Plain text stored like the back office does: entities decoded first (so
+     * "&lt;b&gt;" cannot turn into a tag after strip_tags), tags removed, then
+     * encoded with the field's input encoding mode.
+     */
+    protected function plain(string $value, string $field): string
     {
-        return trim(html_entity_decode(strip_tags($value), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        $text = trim(strip_tags(html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+        $table = $this->getTable();
+
+        $this->framework->createInstance(DcaLoader::class, [$table])->load();
+        $decodeEntities = (bool) ($GLOBALS['TL_DCA'][$table]['fields'][$field]['eval']['decodeEntities'] ?? false);
+
+        return $this->framework->getAdapter(Input::class)->encodeInput($text, $decodeEntities ? InputEncodingMode::encodeLessThanSign : InputEncodingMode::encodeAll, false);
     }
 }

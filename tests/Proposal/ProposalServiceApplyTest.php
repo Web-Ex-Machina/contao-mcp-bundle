@@ -165,6 +165,37 @@ final class ProposalServiceApplyTest extends ContaoTestCase
         $this->assertSame([$proposal], $service->findReviewable());
     }
 
+    public function testFindReviewableByIdsLoadsOnlyThoseAndChecksRights(): void
+    {
+        $mine = $this->proposal(['id' => 1,
+            'target_id' => '10']);
+        $foreign = $this->proposal(['id' => 2,
+            'target_id' => '20']);
+
+        $adapter = $this->createAdapterMock(['findMultipleByIds']);
+        $adapter
+            ->expects($this->once())
+            ->method('findMultipleByIds')
+            ->with([1, 2])
+            ->willReturn(new Collection([$mine, $foreign], 'tl_mcp_proposal'))
+        ;
+
+        $target = $this->createStub(ProposalTargetInterface::class);
+        $target
+            ->method('getType')
+            ->willReturn('page')
+        ;
+
+        $target
+            ->method('canEdit')
+            ->willReturnCallback(static fn (string $id): bool => $id === '10')
+        ;
+
+        $service = new ProposalService([$target], $this->createContaoFrameworkStub([McpProposalModel::class => $adapter]));
+
+        $this->assertSame([$mine], $service->findReviewableByIds([1, 2]));
+    }
+
     public function testFindReviewableFiltersBySite(): void
     {
         $inSite = $this->proposal(['id' => 1,

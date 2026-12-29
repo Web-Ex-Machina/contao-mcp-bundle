@@ -15,6 +15,7 @@ namespace WebExMachina\McpBundle\Tests\Proposal;
 use Contao\Config;
 use Contao\CoreBundle\Cache\CacheTagManager;
 use Contao\CoreBundle\Framework\Adapter;
+use Contao\DcaLoader;
 use Contao\Input;
 use Doctrine\DBAL\Connection;
 use WebExMachina\McpBundle\Content\ContentReader;
@@ -120,8 +121,11 @@ trait ProposalTestTrait
             ->willReturnCallback(fn (string $path): bool => ! \in_array('tl_files::' . $path, $this->readOnly, true))
         ;
 
-        $framework = $this->createContaoFrameworkStub([Input::class => new Adapter(Input::class),
-            Config::class => new Adapter(Config::class)]);
+        $framework = $this->createContaoFrameworkStub(
+            [Input::class => new Adapter(Input::class),
+                Config::class => new Adapter(Config::class)],
+            [DcaLoader::class => $this->createStub(DcaLoader::class)],
+        );
         $connection = $this->createStub(Connection::class);
 
         return [

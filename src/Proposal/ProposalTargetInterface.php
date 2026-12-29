@@ -41,6 +41,11 @@ interface ProposalTargetInterface
     public function requiresLanguage(): bool;
 
     /**
+     * The record's own ID for an ID sent by the AI, or null if the record does not exist.
+     */
+    public function canonicalId(string $id): string|null;
+
+    /**
      * Current stored value, or null if the record does not exist.
      */
     public function readValue(string $id, string $field, string $language): string|null;

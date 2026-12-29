@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 namespace WebExMachina\McpBundle\Command;
 
+use Contao\BackendUser;
 use Contao\CoreBundle\Framework\ContaoFramework;
 use Mcp\Server\Transport\StdioTransport;
 use Mcp\Server\Transport\TransportInterface;
@@ -52,15 +53,14 @@ class McpServerCommand extends Command
         $plain = (string) ($input->getOption('token') ?: getenv(self::ENV_TOKEN));
         $token = $plain === '' ? null : $this->tokenManager->authenticate($plain);
 
-        if (! $token instanceof McpTokenModel) {
+        // Logs the token's user in; refused when the user lost the "Use MCP" right
+        if (! $token instanceof McpTokenModel || ! $this->userContext->login($token) instanceof BackendUser) {
             // stdout belongs to the protocol: errors go to stderr
             $error = $output instanceof ConsoleOutputInterface ? $output->getErrorOutput() : $output;
             $error->writeln('<error>Invalid or missing MCP token.</error>');
 
             return Command::FAILURE;
         }
-
-        $this->userContext->login($token);
 
         return (int) $this->serverFactory->create($token)->build()->run($this->createTransport());
     }

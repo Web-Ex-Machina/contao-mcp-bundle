@@ -34,6 +34,13 @@ class FileTarget extends AbstractTarget
         return true;
     }
 
+    public function canonicalId(string $id): string|null
+    {
+        $row = $this->row($id);
+
+        return $row === null ? null : (string) $row['uuid'];
+    }
+
     public function readValue(string $id, string $field, string $language): string|null
     {
         $row = $this->row($id);

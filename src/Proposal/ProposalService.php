@@ -71,11 +71,10 @@ class ProposalService
         }
 
         $language = $target->requiresLanguage() ? (string) $language : '';
-        $old = $target->readValue($id, $field, $language);
 
-        if ($old === null) {
-            throw new ToolException(\sprintf('%s %s not found or not accessible.', $type, $id));
-        }
+        // The stored ID is the record's own ("05" and "5" are the same page)
+        $id = $target->canonicalId($id) ?? throw new ToolException(\sprintf('%s not found or not accessible.', ucfirst($type)));
+        $old = (string) $target->readValue($id, $field, $language);
 
         if (! $target->canEdit($id, $field)) {
             throw new ToolException(\sprintf('You may not change "%s" of %s %s.', $field, $type, $id));
@@ -193,6 +192,32 @@ class ProposalService
             }
 
             $result[] = $proposal;
+        }
+
+        return $result;
+    }
+
+    /**
+     * The given proposals, if the logged in reviewer could apply them.
+     *
+     * @param list<int> $ids
+     *
+     * @return list<McpProposalModel>
+     */
+    public function findReviewableByIds(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        $result = [];
+
+        foreach ($this->framework->getAdapter(McpProposalModel::class)->findMultipleByIds($ids) ?? [] as $proposal) {
+            $target = $this->targets[$proposal->target_type] ?? null;
+
+            if ($target && $target->canEdit((string) $proposal->target_id, (string) $proposal->field)) {
+                $result[] = $proposal;
+            }
         }
 
         return $result;

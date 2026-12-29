@@ -27,6 +27,7 @@ final class UserContextTest extends ContaoTestCase
         $user = $this->createClassWithPropertiesStub(BackendUser::class, [
             'id' => 3,
             'username' => 'jane',
+            'admin' => true,
         ]);
 
         $user
@@ -57,6 +58,36 @@ final class UserContextTest extends ContaoTestCase
         $this->assertSame($user, $tokenStorage->getToken()?->getUser());
         $this->assertSame(['ROLE_USER'], $tokenStorage->getToken()->getRoleNames());
         $this->assertSame($token, $context->current());
+    }
+
+    public function testUserWithoutMcpRightIsRefused(): void
+    {
+        $user = $this->createClassWithPropertiesStub(BackendUser::class, ['id' => 3,
+            'username' => 'jane',
+            'admin' => false]);
+
+        $user
+            ->method('hasAccess')
+            ->willReturn(false)
+        ;
+
+        $provider = $this->createStub(UserProviderInterface::class);
+        $provider
+            ->method('loadUserByIdentifier')
+            ->willReturn($user)
+        ;
+
+        $tokenStorage = new TokenStorage();
+        $context = new UserContext(
+            $this->createContaoFrameworkStub([UserModel::class => $this->createConfiguredAdapterStub(['findById' => $this->createClassWithPropertiesStub(UserModel::class, ['id' => 3,
+                'username' => 'jane'])])]),
+            $provider,
+            $tokenStorage,
+        );
+
+        $this->assertNull($context->login($this->createClassWithPropertiesStub(McpTokenModel::class, ['id' => 9,
+            'pid' => 3])));
+        $this->assertNull($tokenStorage->getToken());
     }
 
     public function testCurrentWithoutLoginThrows(): void

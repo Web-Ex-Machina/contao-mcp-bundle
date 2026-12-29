@@ -56,6 +56,13 @@ final class ProposalServiceCreateTest extends ContaoTestCase
         $this->assertCount(1, $this->saved);
     }
 
+    public function testStoresCanonicalId(): void
+    {
+        $proposal = $this->service()->propose($this->token(), 'page', '010', 'pageTitle', null, 'New title', null);
+
+        $this->assertSame('10', $proposal->target_id);
+    }
+
     public function testRejectsFieldOutsideWhitelist(): void
     {
         $this->expectException(ToolException::class);
@@ -75,7 +82,7 @@ final class ProposalServiceCreateTest extends ContaoTestCase
     public function testRejectsMissingRecord(): void
     {
         $this->expectException(ToolException::class);
-        $this->expectExceptionMessage('page 999 not found or not accessible.');
+        $this->expectExceptionMessage('Page not found or not accessible.');
 
         $this->service()->propose($this->token(), 'page', '999', 'pageTitle', null, 'x', null);
     }
@@ -146,6 +153,44 @@ final class ProposalServiceCreateTest extends ContaoTestCase
         $proposal = $this->service()->propose($this->token(), 'page', '10', 'description', null, '<b>Best</b> bakery', null);
 
         $this->assertSame('Best bakery', $proposal->new_value);
+    }
+
+    public function testPlainFieldsAreEncodedLikeTheBackOffice(): void
+    {
+        $alt = $this->service()->propose($this->token(), 'page', '10', 'description', null, 'x" onerror="alert(1)', null);
+        $this->assertSame('x&#34; onerror&#61;&#34;alert&#40;1&#41;', $alt->new_value);
+
+        $tag = $this->service()->propose($this->token(), 'page', '10', 'description', null, '&lt;img src=x onerror=alert(1)&gt; Tom & Jerry', null);
+        $this->assertStringNotContainsString('<', $tag->new_value);
+        $this->assertStringContainsString('Tom & Jerry', $tag->new_value);
+    }
+
+    public function testDecodeEntitiesFieldsOnlyEncodeLessThan(): void
+    {
+        $GLOBALS['TL_DCA']['tl_page']['fields']['pageTitle']['eval']['decodeEntities'] = true;
+
+        try {
+            $proposal = $this->service()->propose($this->token(), 'page', '10', 'pageTitle', null, 'Tom "Cat" & 1 &lt; 2', null);
+        } finally {
+            unset($GLOBALS['TL_DCA']);
+        }
+
+        $this->assertSame('Tom "Cat" & 1 &#60; 2', $proposal->new_value);
+    }
+
+    public function testHeadlineValueIsEncoded(): void
+    {
+        $proposal = $this->service()->propose($this->token(), 'content', '1000', 'headline', null, 'Say "hi"', null);
+
+        $this->assertSame(['unit' => 'h3',
+            'value' => 'Say &#34;hi&#34;'], unserialize($proposal->new_value));
+    }
+
+    public function testTextNewlinesAreNormalized(): void
+    {
+        $proposal = $this->service()->propose($this->token(), 'content', '1000', 'text', null, "<p>a</p>\r\n<p>b</p>", null);
+
+        $this->assertSame("<p>a</p>\n<p>b</p>", $proposal->new_value);
     }
 
     public function testContentMetaNeedsOverwriteMeta(): void

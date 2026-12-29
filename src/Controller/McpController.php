@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 namespace WebExMachina\McpBundle\Controller;
 
+use Contao\BackendUser;
 use Contao\Config;
 use Contao\CoreBundle\Framework\ContaoFramework;
 use Mcp\Server\Transport\Http\Middleware\CorsMiddleware;
@@ -68,15 +69,14 @@ class McpController
         $authorization = (string) $request->headers->get('Authorization');
         $token = str_starts_with($authorization, 'Bearer ') ? $this->tokenManager->authenticate(substr($authorization, 7)) : null;
 
-        if (! $token instanceof McpTokenModel) {
+        // Logs the token's user in; refused when the user lost the "Use MCP" right
+        if (! $token instanceof McpTokenModel || ! $this->userContext->login($token) instanceof BackendUser) {
             return new Response('Unauthorized', Response::HTTP_UNAUTHORIZED, ['WWW-Authenticate' => 'Bearer']);
         }
 
         if (! $this->tokenLimiter->create((string) $token->id)->consume()->isAccepted()) {
             return new Response('Too Many Requests', Response::HTTP_TOO_MANY_REQUESTS);
         }
-
-        $this->userContext->login($token);
 
         $psr17 = new Psr17Factory();
         $transport = new StreamableHttpTransport(

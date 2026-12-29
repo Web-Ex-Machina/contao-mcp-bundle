@@ -12,9 +12,9 @@ declare(strict_types=1);
 
 namespace WebExMachina\McpBundle\Proposal\Target;
 
-use Contao\Config;
 use Contao\CoreBundle\Framework\ContaoFramework;
 use Contao\Input;
+use Contao\InputEncodingMode;
 use Contao\StringUtil;
 
 class ContentTarget extends AbstractTarget
@@ -49,9 +49,9 @@ class ContentTarget extends AbstractTarget
             'text' => self::cleanHtml($this->framework, $value),
             'headline' => serialize([
                 'unit' => (string) (StringUtil::deserialize($this->row($id)['headline'] ?? null, true)['unit'] ?? 'h2'),
-                'value' => $this->plain($value),
+                'value' => $this->plain($value, 'headline'),
             ]),
-            default => $this->plain($value),
+            default => $this->plain($value, $field),
         };
     }
 
@@ -61,12 +61,12 @@ class ContentTarget extends AbstractTarget
      */
     public static function cleanHtml(ContaoFramework $framework, string $html): string
     {
-        $config = $framework->getAdapter(Config::class);
-
         // Contao escapes forbidden tags; drop executable blocks with their content instead
         $html = (string) preg_replace('#<(script|style|iframe|object|embed)\b[^>]*>.*?</\1\s*>#is', '', $html);
 
-        return trim((string) $framework->getAdapter(Input::class)->stripTags($html, (string) $config->get('allowedTags'), (string) $config->get('allowedAttributes')));
+        // Same as a rich text field saved in the back office (allowed tags of the
+        // settings, newlines normalized)
+        return trim((string) $framework->getAdapter(Input::class)->encodeInput($html, InputEncodingMode::sanitizeHtml, false));
     }
 
     public function getRootPageId(string $id): int|null

@@ -84,7 +84,7 @@ class ProposalsController extends AbstractMcpController
         $message = $this->framework->getAdapter(Message::class);
 
         // Only proposals this reviewer may apply can be acted on
-        foreach ($this->proposalService->findReviewable() as $proposal) {
+        foreach ($this->proposalService->findReviewableByIds(array_values(array_filter($ids))) as $proposal) {
             if (! \in_array((int) $proposal->id, $ids, true)) {
                 continue;
             }
@@ -96,7 +96,7 @@ class ProposalsController extends AbstractMcpController
                     continue;
                 }
 
-                $value = isset($edited[$proposal->id]) && (string) $edited[$proposal->id] !== self::display((string) $proposal->new_value) ? (string) $edited[$proposal->id] : null;
+                $value = isset($edited[$proposal->id]) && (string) $edited[$proposal->id] !== self::display((string) $proposal->new_value, (string) $proposal->field) ? (string) $edited[$proposal->id] : null;
                 $status = $this->proposalService->approve($proposal, $user, $value, $action === 'force');
 
                 if ($status === ProposalStatus::Conflict) {
@@ -122,14 +122,14 @@ class ProposalsController extends AbstractMcpController
             'targetId' => (string) $proposal->target_id,
             'field' => (string) $proposal->field,
             'language' => (string) $proposal->language,
-            'old' => self::display((string) $proposal->old_value),
-            'new' => self::display((string) $proposal->new_value),
+            'old' => self::display((string) $proposal->old_value, (string) $proposal->field),
+            'new' => self::display((string) $proposal->new_value, (string) $proposal->field),
             'live' => $this->liveValue($proposal),
             'reason' => (string) $proposal->reason,
             'status' => (string) $proposal->status,
             'user' => $this->userName((int) $proposal->user),
             'date' => (int) $proposal->tstamp,
-            'html' => $proposal->field === 'text' || $proposal->field === 'teaser',
+            'html' => self::isHtml((string) $proposal->field),
         ];
     }
 
@@ -145,16 +145,24 @@ class ProposalsController extends AbstractMcpController
 
         $live = $this->proposalService->getTarget((string) $proposal->target_type)?->readValue((string) $proposal->target_id, (string) $proposal->field, (string) $proposal->language);
 
-        return $live === null ? null : self::display($live);
+        return $live === null ? null : self::display($live, (string) $proposal->field);
     }
 
     /**
      * Headlines are stored with their unit: show and edit only the text.
      */
-    private static function display(string $value): string
+    private static function display(string $value, string $field): string
     {
         $data = StringUtil::deserialize($value);
+        $text = \is_array($data) && isset($data['value']) ? (string) $data['value'] : $value;
 
-        return \is_array($data) && isset($data['value']) ? (string) $data['value'] : $value;
+        // Plain fields are stored encoded (&#34;…): show and edit the text itself, it
+        // is encoded again on approve
+        return self::isHtml($field) ? $text : html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    }
+
+    private static function isHtml(string $field): bool
+    {
+        return \in_array($field, ['text', 'teaser'], true);
     }
 }

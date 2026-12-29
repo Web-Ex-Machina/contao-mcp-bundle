@@ -27,7 +27,7 @@ class ArticleTarget extends AbstractTarget
     public function normalize(string $id, string $field, string $value): string
     {
         // The teaser is rich text
-        return $field === 'teaser' ? ContentTarget::cleanHtml($this->framework, $value) : $this->plain($value);
+        return $field === 'teaser' ? ContentTarget::cleanHtml($this->framework, $value) : $this->plain($value, $field);
     }
 
     public function getRootPageId(string $id): int|null
