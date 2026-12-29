@@ -152,7 +152,7 @@ final class TokensControllerTest extends ContaoTestCase
             McpTokenModel::class => $tokens,
             UserModel::class => $this->createAdapterStub(['findById']),
             System::class => $this->createAdapterStub(['loadLanguageFile']),
-            Message::class => $this->createAdapterStub(['addConfirmation', 'addError']),
+            Message::class => $this->createAdapterStub(['addConfirmation', 'addError', 'generate']),
         ]);
 
         $controller = new class($manager, $framework, $this->csrf(), $this) extends TokensController {

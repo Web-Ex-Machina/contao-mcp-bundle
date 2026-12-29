@@ -173,8 +173,12 @@ class ProposalService
             $values[] = $filters['type'];
         }
 
-        $found = $this->framework->getAdapter(McpProposalModel::class)->findBy($columns, $values, ['order' => 'tstamp DESC',
-            'limit' => 500]);
+        $adapter = $this->framework->getAdapter(McpProposalModel::class);
+        $options = ['order' => 'tstamp DESC',
+            'limit' => 500];
+
+        // findBy() needs at least one column
+        $found = $columns === [] ? $adapter->findAll($options) : $adapter->findBy($columns, $values, $options);
         $result = [];
 
         foreach ($found ?? [] as $proposal) {

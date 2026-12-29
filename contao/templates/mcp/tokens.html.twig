@@ -2,6 +2,8 @@
 {% trans_default_domain 'contao_mcp' %}
 
 {% block main_content %}
+  {{ messages|raw }}
+
   <div class="tl_listing_container">
     {% if newToken %}
       <div class="tl_confirm" style="margin-bottom:18px">

@@ -8,6 +8,8 @@
 } %}
 
 {% block main_content %}
+  {{ messages|raw }}
+
   <div class="tl_panel cf">
     <form method="get" class="tl_form">
       <div class="tl_filter tl_subpanel">
@@ -61,7 +63,13 @@
                   {% endif %}
                 </td>
                 <td class="tl_file_list">{{ p.field }}{% if p.language %} ({{ p.language }}){% endif %}</td>
-                <td class="tl_file_list">{% if p.html %}<pre style="white-space:pre-wrap">{{ p.old }}</pre>{% else %}{{ p.old }}{% endif %}</td>
+                <td class="tl_file_list">
+                  {% if p.html %}<pre style="white-space:pre-wrap">{{ p.old }}</pre>{% else %}{{ p.old }}{% endif %}
+                  {% if p.live is not null %}
+                    <p class="tl_error"><strong>{{ 'MCP.live'|trans }}:</strong></p>
+                    {% if p.html %}<pre style="white-space:pre-wrap">{{ p.live }}</pre>{% else %}<p>{{ p.live }}</p>{% endif %}
+                  {% endif %}
+                </td>
                 <td class="tl_file_list">
                   {% if p.status in ['pending', 'conflict'] %}
                     <textarea name="value[{{ p.id }}]" class="tl_textarea" rows="{{ p.html ? 6 : 2 }}" cols="40">{{ p.new }}</textarea>

@@ -133,6 +133,38 @@ final class ProposalServiceApplyTest extends ContaoTestCase
         $this->assertSame([$mine], $service->findReviewable(['status' => 'pending']));
     }
 
+    public function testFindReviewableWithoutFiltersUsesFindAll(): void
+    {
+        $proposal = $this->proposal();
+
+        // Contao's findBy() builds "WHERE ORDER BY" with no columns
+        $adapter = $this->createAdapterStub(['findBy', 'findAll']);
+        $adapter
+            ->method('findBy')
+            ->willReturnCallback(static fn (array $columns): never => throw new \RuntimeException('findBy() needs columns'))
+        ;
+
+        $adapter
+            ->method('findAll')
+            ->willReturn(new Collection([$proposal], 'tl_mcp_proposal'))
+        ;
+
+        $target = $this->createStub(ProposalTargetInterface::class);
+        $target
+            ->method('getType')
+            ->willReturn('page')
+        ;
+
+        $target
+            ->method('canEdit')
+            ->willReturn(true)
+        ;
+
+        $service = new ProposalService([$target], $this->createContaoFrameworkStub([McpProposalModel::class => $adapter]));
+
+        $this->assertSame([$proposal], $service->findReviewable());
+    }
+
     public function testFindReviewableFiltersBySite(): void
     {
         $inSite = $this->proposal(['id' => 1,
@@ -185,9 +217,14 @@ final class ProposalServiceApplyTest extends ContaoTestCase
             )
         ;
 
-        $adapter = $this->createAdapterStub(['findBy']);
+        $adapter = $this->createAdapterStub(['findBy', 'findAll']);
         $adapter
             ->method('findBy')
+            ->willReturn($found)
+        ;
+
+        $adapter
+            ->method('findAll')
             ->willReturn($found)
         ;
 

@@ -89,6 +89,7 @@ class TokensController extends AbstractMcpController
             'isAdmin' => (bool) $user->admin,
             'scopes' => self::SCOPES,
             'requestToken' => $this->requestToken(),
+            'messages' => $this->messages(),
         ]);
     }
 
@@ -103,7 +104,6 @@ class TokensController extends AbstractMcpController
         $expiresAt = $expires !== '' && false !== ($time = strtotime($expires . ' 23:59:59')) ? $time : null;
 
         $issued = $this->tokenManager->issue((int) $user->id, $name, $scopes, $expiresAt);
-        $this->framework->getAdapter(Message::class)->addConfirmation($this->trans('token_created'));
 
         return $issued->plain;
     }

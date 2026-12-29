@@ -26,6 +26,7 @@ use WebExMachina\McpBundle\Controller\Backend\ProposalsController;
 use WebExMachina\McpBundle\Model\McpProposalModel;
 use WebExMachina\McpBundle\Proposal\ProposalService;
 use WebExMachina\McpBundle\Proposal\ProposalStatus;
+use WebExMachina\McpBundle\Proposal\ProposalTargetInterface;
 
 final class ProposalsControllerTest extends ContaoTestCase
 {
@@ -41,6 +42,45 @@ final class ProposalsControllerTest extends ContaoTestCase
         $this->expectException(AccessDeniedException::class);
 
         $this->controller($this->createStub(ProposalService::class), $this->user(mcp: ['use']))($this->get());
+    }
+
+    public function testConflictShowsLiveValue(): void
+    {
+        $proposal = $this->createClassWithPropertiesStub(McpProposalModel::class, [
+            'id' => 1,
+            'user' => 3,
+            'target_type' => 'page',
+            'target_table' => 'tl_page',
+            'target_id' => '10',
+            'field' => 'pageTitle',
+            'language' => '',
+            'old_value' => 'Old',
+            'new_value' => 'New',
+            'reason' => '',
+            'status' => 'conflict',
+            'tstamp' => 1767000000,
+        ]);
+
+        $target = $this->createStub(ProposalTargetInterface::class);
+        $target
+            ->method('readValue')
+            ->willReturn('Changed by a human')
+        ;
+
+        $service = $this->createStub(ProposalService::class);
+        $service
+            ->method('findReviewable')
+            ->willReturn([$proposal])
+        ;
+
+        $service
+            ->method('getTarget')
+            ->willReturn($target)
+        ;
+
+        $this->controller($service, $this->user(mcp: ['review']))($this->get());
+
+        $this->assertSame('Changed by a human', $this->rendered['proposals'][0]['live']);
     }
 
     public function testListsReviewableProposals(): void
@@ -165,7 +205,7 @@ final class ProposalsControllerTest extends ContaoTestCase
     {
         $framework = $this->createContaoFrameworkStub([
             System::class => $this->createAdapterStub(['loadLanguageFile']),
-            Message::class => $this->createAdapterStub(['addConfirmation', 'addError', 'addInfo']),
+            Message::class => $this->createAdapterStub(['addConfirmation', 'addError', 'addInfo', 'generate']),
             UserModel::class => $this->createAdapterStub(['findById']),
         ]);
 

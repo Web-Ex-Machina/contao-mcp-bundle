@@ -69,6 +69,7 @@ class ProposalsController extends AbstractMcpController
             'statuses' => array_column(ProposalStatus::cases(), 'value'),
             'types' => $this->proposalService->getTargetTypes(),
             'requestToken' => $this->requestToken(),
+            'messages' => $this->messages(),
         ]);
     }
 
@@ -123,12 +124,28 @@ class ProposalsController extends AbstractMcpController
             'language' => (string) $proposal->language,
             'old' => self::display((string) $proposal->old_value),
             'new' => self::display((string) $proposal->new_value),
+            'live' => $this->liveValue($proposal),
             'reason' => (string) $proposal->reason,
             'status' => (string) $proposal->status,
             'user' => $this->userName((int) $proposal->user),
             'date' => (int) $proposal->tstamp,
             'html' => $proposal->field === 'text' || $proposal->field === 'teaser',
         ];
+    }
+
+    /**
+     * The value now in the database, shown next to a conflict so the reviewer sees
+     * what changed.
+     */
+    private function liveValue(McpProposalModel $proposal): string|null
+    {
+        if (ProposalStatus::Conflict->value !== $proposal->status) {
+            return null;
+        }
+
+        $live = $this->proposalService->getTarget((string) $proposal->target_type)?->readValue((string) $proposal->target_id, (string) $proposal->field, (string) $proposal->language);
+
+        return $live === null ? null : self::display($live);
     }
 
     /**

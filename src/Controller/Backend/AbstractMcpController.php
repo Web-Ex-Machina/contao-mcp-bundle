@@ -16,6 +16,7 @@ use Contao\BackendUser;
 use Contao\CoreBundle\Controller\Backend\AbstractBackendController;
 use Contao\CoreBundle\Exception\InvalidRequestTokenException;
 use Contao\CoreBundle\Framework\ContaoFramework;
+use Contao\Message;
 use Contao\System;
 use Contao\UserModel;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -74,6 +75,14 @@ abstract class AbstractMcpController extends AbstractBackendController
         $this->framework->getAdapter(System::class)->loadLanguageFile('mcp');
 
         return \sprintf($GLOBALS['TL_LANG']['MCP'][$key] ?? $key, ...$arguments);
+    }
+
+    /**
+     * Confirmations and errors added with Contao\Message, printed at the top of the screen.
+     */
+    protected function messages(): string
+    {
+        return (string) $this->framework->getAdapter(Message::class)->generate();
     }
 
     protected function userName(int $id): string
