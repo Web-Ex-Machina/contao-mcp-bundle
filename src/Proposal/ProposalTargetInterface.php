@@ -51,4 +51,14 @@ interface ProposalTargetInterface
      * Turns the value sent by the AI into the value to store (cleaned, serialized…).
      */
     public function normalize(string $id, string $field, string $value): string;
+
+    /**
+     * Root page (site) of the record, or null if it belongs to no site (files, news…).
+     */
+    public function getRootPageId(string $id): int|null;
+
+    /**
+     * Writes an approved value. Only ProposalService::approve() calls this.
+     */
+    public function apply(string $id, string $field, string $language, string $value): void;
 }

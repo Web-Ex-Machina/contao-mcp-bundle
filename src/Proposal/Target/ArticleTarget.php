@@ -30,6 +30,13 @@ class ArticleTarget extends AbstractTarget
         return $field === 'teaser' ? ContentTarget::cleanHtml($this->framework, $value) : $this->plain($value);
     }
 
+    public function getRootPageId(string $id): int|null
+    {
+        $article = $this->row($id);
+
+        return $article ? $this->rootOfPage((int) $article['pid']) : null;
+    }
+
     protected function row(string $id): array|null
     {
         return $this->reader->article((int) $id);

@@ -13,6 +13,7 @@ declare(strict_types=1);
 namespace WebExMachina\McpBundle\Tests\Proposal;
 
 use Contao\Config;
+use Contao\CoreBundle\Cache\CacheTagManager;
 use Contao\CoreBundle\Framework\Adapter;
 use Contao\Input;
 use Doctrine\DBAL\Connection;
@@ -124,10 +125,10 @@ trait ProposalTestTrait
         $connection = $this->createStub(Connection::class);
 
         return [
-            'page' => new PageTarget($reader, $permissions, $framework, $connection, self::FIELDS),
-            'article' => new ArticleTarget($reader, $permissions, $framework, $connection, self::FIELDS),
-            'content' => new ContentTarget($reader, $permissions, $framework, $connection, self::FIELDS),
-            'file' => new FileTarget($reader, $permissions, $framework, $connection, self::FIELDS),
+            'page' => new PageTarget($reader, $permissions, $framework, $connection, $this->createStub(CacheTagManager::class), self::FIELDS),
+            'article' => new ArticleTarget($reader, $permissions, $framework, $connection, $this->createStub(CacheTagManager::class), self::FIELDS),
+            'content' => new ContentTarget($reader, $permissions, $framework, $connection, $this->createStub(CacheTagManager::class), self::FIELDS),
+            'file' => new FileTarget($reader, $permissions, $framework, $connection, $this->createStub(CacheTagManager::class), self::FIELDS),
         ];
     }
 }

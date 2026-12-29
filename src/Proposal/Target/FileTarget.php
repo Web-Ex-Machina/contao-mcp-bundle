@@ -52,6 +52,22 @@ class FileTarget extends AbstractTarget
         return $row !== null && $this->permissions->canEditFile((string) $row['path']);
     }
 
+    protected function column(string $field): string
+    {
+        return 'meta';
+    }
+
+    /**
+     * Changes one language of the meta data and keeps the others.
+     */
+    protected function storedValue(array $row, string $field, string $language, string $value): string
+    {
+        $meta = StringUtil::deserialize($row['meta'] ?? null, true);
+        $meta[$language][$field] = $value;
+
+        return serialize($meta);
+    }
+
     protected function row(string $id): array|null
     {
         return $this->reader->file($id);

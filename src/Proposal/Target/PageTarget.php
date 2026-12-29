@@ -24,6 +24,11 @@ class PageTarget extends AbstractTarget
         return 'tl_page';
     }
 
+    public function getRootPageId(string $id): int|null
+    {
+        return $this->rootOfPage((int) $id);
+    }
+
     protected function row(string $id): array|null
     {
         return $this->reader->page((int) $id);

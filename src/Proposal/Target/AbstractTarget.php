@@ -12,10 +12,16 @@ declare(strict_types=1);
 
 namespace WebExMachina\McpBundle\Proposal\Target;
 
+use Contao\CoreBundle\Cache\CacheTagManager;
 use Contao\CoreBundle\Framework\ContaoFramework;
+use Contao\DcaLoader;
+use Contao\PageModel;
+use Contao\System;
+use Contao\Versions;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use WebExMachina\McpBundle\Content\ContentReader;
+use WebExMachina\McpBundle\Proposal\ApplyDataContainer;
 use WebExMachina\McpBundle\Proposal\ProposalTargetInterface;
 use WebExMachina\McpBundle\Security\Permissions;
 
@@ -29,6 +35,8 @@ abstract class AbstractTarget implements ProposalTargetInterface
         protected readonly Permissions $permissions,
         protected readonly ContaoFramework $framework,
         protected readonly Connection $connection,
+        #[Autowire(service: 'contao.cache.tag_manager')]
+        private readonly CacheTagManager $cacheTagManager,
         #[Autowire(param: 'contao_mcp.fields')]
         private readonly array $fields,
     ) {
@@ -63,10 +71,70 @@ abstract class AbstractTarget implements ProposalTargetInterface
         return $this->plain($value);
     }
 
+    public function getRootPageId(string $id): int|null
+    {
+        return null;
+    }
+
+    /**
+     * Versions, save_callbacks, update, new version, cache invalidation: like a save
+     * in the back office.
+     */
+    public function apply(string $id, string $field, string $language, string $value): void
+    {
+        $row = $this->row($id) ?? throw new \RuntimeException(\sprintf('%s %s no longer exists.', $this->getType(), $id));
+        $table = $this->getTable();
+        $recordId = (int) $row['id'];
+        $column = $this->column($field);
+
+        $this->framework->createInstance(DcaLoader::class, [$table])->load();
+
+        $versions = $this->framework->createInstance(Versions::class, [$table, $recordId]);
+        $versions->initialize();
+
+        $stored = $this->storedValue($row, $field, $language, $value);
+        $dc = new ApplyDataContainer($table, $recordId, $column, $stored, $row);
+        $system = $this->framework->getAdapter(System::class);
+
+        foreach ($GLOBALS['TL_DCA'][$table]['fields'][$column]['save_callback'] ?? [] as $callback) {
+            $stored = \is_array($callback) ? $system->importStatic($callback[0])->{$callback[1]}($stored, $dc) : $callback($stored, $dc);
+        }
+
+        $this->connection->update($table, [$column => $stored,
+            'tstamp' => time()], ['id' => $recordId]);
+        $versions->create();
+        $this->cacheTagManager->invalidateTags([\sprintf('contao.db.%s.%d', $table, $recordId)]);
+    }
+
     /**
      * @return array<string, mixed>|null
      */
     abstract protected function row(string $id): array|null;
+
+    /**
+     * Database column that holds the field.
+     */
+    protected function column(string $field): string
+    {
+        return $field;
+    }
+
+    /**
+     * Value to write in the column.
+     *
+     * @param array<string, mixed> $row
+     */
+    protected function storedValue(array $row, string $field, string $language, string $value): string
+    {
+        return $value;
+    }
+
+    protected function rootOfPage(int $pageId): int|null
+    {
+        $page = $this->framework->getAdapter(PageModel::class)->findWithDetails($pageId);
+
+        return $page instanceof PageModel ? (int) $page->rootId : null;
+    }
 
     protected function plain(string $value): string
     {

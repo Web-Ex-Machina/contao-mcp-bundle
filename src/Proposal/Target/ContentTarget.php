@@ -69,6 +69,25 @@ class ContentTarget extends AbstractTarget
         return trim((string) $framework->getAdapter(Input::class)->stripTags($html, (string) $config->get('allowedTags'), (string) $config->get('allowedAttributes')));
     }
 
+    public function getRootPageId(string $id): int|null
+    {
+        $content = $this->row($id);
+
+        // Walk up nested elements to the article; elements of news, events… belong to
+        // no site
+        while ($content && $content['ptable'] === 'tl_content') {
+            $content = $this->reader->content((int) $content['pid']);
+        }
+
+        if (! $content || $content['ptable'] !== 'tl_article') {
+            return null;
+        }
+
+        $article = $this->reader->article((int) $content['pid']);
+
+        return $article ? $this->rootOfPage((int) $article['pid']) : null;
+    }
+
     protected function row(string $id): array|null
     {
         return $this->reader->content((int) $id);

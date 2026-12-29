@@ -12,8 +12,10 @@ declare(strict_types=1);
 
 namespace WebExMachina\McpBundle\Proposal;
 
+use Contao\BackendUser;
 use Contao\CoreBundle\Framework\ContaoFramework;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use WebExMachina\McpBundle\Model\McpProposalModel;
 use WebExMachina\McpBundle\Model\McpTokenModel;
 use WebExMachina\McpBundle\Tool\ToolException;
@@ -106,5 +108,106 @@ class ProposalService
         $proposal->save();
 
         return $proposal;
+    }
+
+    /**
+     * Applies a proposal for the logged in reviewer. Returns Conflict without writing
+     * if the live value changed since the proposal was made, unless $force is set.
+     *
+     * @throws AccessDeniedException if the reviewer may not edit the target
+     */
+    public function approve(McpProposalModel $proposal, BackendUser $reviewer, string|null $editedValue = null, bool $force = false): ProposalStatus
+    {
+        $this->assertReviewable($proposal);
+
+        $target = $this->targets[$proposal->target_type] ?? throw new \RuntimeException(\sprintf('Unknown target "%s".', $proposal->target_type));
+        $id = (string) $proposal->target_id;
+        $field = (string) $proposal->field;
+        $language = (string) $proposal->language;
+
+        if (! $target->canEdit($id, $field)) {
+            throw new AccessDeniedException(\sprintf('You may not change "%s" of %s %s.', $field, $proposal->target_type, $id));
+        }
+
+        $live = $target->readValue($id, $field, $language);
+
+        // A deleted record cannot be forced
+        if ($live === null || ($live !== (string) $proposal->old_value && ! $force)) {
+            return $this->review($proposal, $reviewer, ProposalStatus::Conflict);
+        }
+
+        if ($editedValue !== null) {
+            $proposal->new_value = $target->normalize($id, $field, $editedValue);
+        }
+
+        $target->apply($id, $field, $language, (string) $proposal->new_value);
+
+        return $this->review($proposal, $reviewer, ProposalStatus::Approved);
+    }
+
+    public function reject(McpProposalModel $proposal, BackendUser $reviewer): void
+    {
+        $this->assertReviewable($proposal);
+        $this->review($proposal, $reviewer, ProposalStatus::Rejected);
+    }
+
+    /**
+     * Proposals the logged in reviewer could apply.
+     *
+     * @param array{status?: string, type?: string, root?: int} $filters
+     *
+     * @return list<McpProposalModel>
+     */
+    public function findReviewable(array $filters = []): array
+    {
+        $columns = [];
+        $values = [];
+
+        if (! empty($filters['status'])) {
+            $columns[] = 'status=?';
+            $values[] = $filters['status'];
+        }
+
+        if (! empty($filters['type'])) {
+            $columns[] = 'target_type=?';
+            $values[] = $filters['type'];
+        }
+
+        $found = $this->framework->getAdapter(McpProposalModel::class)->findBy($columns, $values, ['order' => 'tstamp DESC',
+            'limit' => 500]);
+        $result = [];
+
+        foreach ($found ?? [] as $proposal) {
+            $target = $this->targets[$proposal->target_type] ?? null;
+
+            if (! $target || ! $target->canEdit((string) $proposal->target_id, (string) $proposal->field)) {
+                continue;
+            }
+
+            if (! empty($filters['root']) && $target->getRootPageId((string) $proposal->target_id) !== (int) $filters['root']) {
+                continue;
+            }
+
+            $result[] = $proposal;
+        }
+
+        return $result;
+    }
+
+    private function assertReviewable(McpProposalModel $proposal): void
+    {
+        if (! \in_array($proposal->status, [ProposalStatus::Pending->value, ProposalStatus::Conflict->value], true)) {
+            throw new \LogicException(\sprintf('Proposal %d was already reviewed.', $proposal->id));
+        }
+    }
+
+    private function review(McpProposalModel $proposal, BackendUser $reviewer, ProposalStatus $status): ProposalStatus
+    {
+        $proposal->status = $status->value;
+        $proposal->reviewed_by = (int) $reviewer->id;
+        $proposal->reviewed_at = time();
+        $proposal->save();
+
+        return $status;
     }
 }
