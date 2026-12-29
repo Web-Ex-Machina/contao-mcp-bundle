@@ -13,6 +13,8 @@ declare(strict_types=1);
 namespace WebExMachina\McpBundle\Tests;
 
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\ParameterBag\ParameterBag;
 use WebExMachina\McpBundle\McpBundle;
 
 final class McpBundleTest extends TestCase
@@ -25,5 +27,19 @@ final class McpBundleTest extends TestCase
     public function testExtensionAliasIsContaoMcp(): void
     {
         $this->assertSame('contao_mcp', (new McpBundle())->getContainerExtension()?->getAlias());
+    }
+
+    public function testVersionParameterIsSet(): void
+    {
+        $container = new ContainerBuilder(new ParameterBag([
+            'kernel.environment' => 'test',
+            'kernel.build_dir' => sys_get_temp_dir(),
+        ]));
+        $bundle = new McpBundle();
+        $container->registerExtension($bundle->getContainerExtension());
+        $container->loadFromExtension('contao_mcp');
+        $bundle->getContainerExtension()->load([], $container);
+
+        $this->assertIsString($container->getParameter('contao_mcp.version'));
     }
 }
