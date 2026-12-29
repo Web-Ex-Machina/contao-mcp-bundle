@@ -1,0 +1,89 @@
+{
+    "name": "webexmachina/contao-mcp-bundle",
+    "description": "MCP server for Contao: let any AI read your site and propose SEO and translation fixes, reviewed in the back office.",
+    "type": "contao-bundle",
+    "license": "Apache-2.0",
+    "homepage": "https://www.webexmachina.fr/",
+    "authors": [
+        {
+            "name": "Web ex Machina",
+            "homepage": "https://www.webexmachina.fr",
+            "role": "Developer"
+        }
+    ],
+    "require": {
+        "php": "^8.3",
+        "contao/core-bundle": "^5.7",
+        "mcp/sdk": "~0.10.0",
+        "nyholm/psr7": "^1.8",
+        "psr/log": "^3.0",
+        "symfony/config": "^7.4",
+        "symfony/console": "^7.4",
+        "symfony/dependency-injection": "^7.4",
+        "symfony/event-dispatcher": "^7.4",
+        "symfony/http-foundation": "^7.4",
+        "symfony/http-kernel": "^7.4",
+        "symfony/psr-http-message-bridge": "^7.4",
+        "symfony/rate-limiter": "^7.4",
+        "symfony/routing": "^7.4",
+        "symfony/security-bundle": "^7.4",
+        "symfony/security-core": "^7.4",
+        "symfony/security-http": "^7.4"
+    },
+    "require-dev": {
+        "contao/contao-rector": "dev-main",
+        "contao/easy-coding-standard": "^6.0",
+        "contao/manager-plugin": "^2.0",
+        "contao/test-case": "^5.7.19",
+        "phpstan/phpstan": "^2.0",
+        "phpstan/phpstan-symfony": "^2.0",
+        "phpunit/phpunit": "^12.4",
+        "rector/rector": "^2.9",
+        "symplify/easy-coding-standard": "<13.3.16"
+    },
+    "conflict": {
+        "contao/manager-plugin": "<2.0 || >=3.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "WebExMachina\\McpBundle\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "WebExMachina\\McpBundle\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "contao-manager-plugin": "WebExMachina\\McpBundle\\ContaoManager\\Plugin"
+    },
+    "config": {
+        "allow-plugins": {
+            "contao-components/installer": true,
+            "contao/manager-plugin": true,
+            "dealerdirect/phpcodesniffer-composer-installer": true,
+            "php-http/discovery": true
+        },
+        "sort-packages": true
+    },
+    "scripts": {
+        "rector": "vendor/bin/rector process --ansi",
+        "rector-dry": "vendor/bin/rector process --dry-run --ansi",
+        "check-cs": "vendor/bin/ecs check --ansi",
+        "fix-cs": "vendor/bin/ecs check --fix --ansi",
+        "phpstan": "vendor/bin/phpstan analyse --ansi",
+        "test": "vendor/bin/phpunit --colors=always",
+        "ci": [
+            "@check-cs",
+            "@rector-dry",
+            "@phpstan",
+            "@test"
+        ]
+    },
+    "keywords": [
+        "contao",
+        "mcp",
+        "ai",
+        "seo"
+    ]
+}
