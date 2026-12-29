@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [Unreleased]
+## [1.0.0] - 2026-12-29
 
 ### Added
 - MCP server for Contao 5.7, built on the official `mcp/sdk`.
