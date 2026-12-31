@@ -41,6 +41,11 @@ final class TokensControllerTest extends ContaoTestCase
      */
     private array $queries = [];
 
+    /**
+     * @var list<list<string>>
+     */
+    private array $issued = [];
+
     public function testDeniedWithoutUse(): void
     {
         $this->expectException(AccessDeniedException::class);
@@ -81,6 +86,40 @@ final class TokensControllerTest extends ContaoTestCase
         $this->controller($manager, $this->user(mcp: ['use']))($this->post(['action' => 'create',
             'name' => 'x',
             'scopes' => ['bogus']]));
+    }
+
+    public function testApproveScopeIsOfferedOnlyToReviewers(): void
+    {
+        $this->controller($this->createStub(TokenManager::class), $this->user(mcp: ['use', 'review']))($this->get());
+        $this->assertSame(['read', 'propose', 'approve'], $this->rendered['scopes']);
+
+        $this->controller($this->createStub(TokenManager::class), $this->user(mcp: ['use']))($this->get());
+        $this->assertSame(['read', 'propose'], $this->rendered['scopes']);
+    }
+
+    public function testApproveScopeNeedsReviewRight(): void
+    {
+        $manager = $this->createMock(TokenManager::class);
+        $manager
+            ->expects($this->exactly(2))
+            ->method('issue')
+            ->willReturnCallback(
+                function (int $pid, string $name, array $scopes): IssuedToken {
+                    $this->issued[] = $scopes;
+
+                    return new IssuedToken('cmcp_s', $this->createClassWithPropertiesStub(McpTokenModel::class));
+                }
+            )
+        ;
+
+        $post = ['action' => 'create',
+            'name' => 'x',
+            'scopes' => ['propose', 'approve']];
+
+        $this->controller($manager, $this->user(mcp: ['use']))($this->post($post));
+        $this->controller($manager, $this->user(mcp: ['use', 'review']))($this->post($post));
+
+        $this->assertSame([['read', 'propose'], ['read', 'propose', 'approve']], $this->issued);
     }
 
     public function testUserSeesOnlyOwnTokens(): void

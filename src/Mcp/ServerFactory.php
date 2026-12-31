@@ -13,6 +13,7 @@ declare(strict_types=1);
 namespace WebExMachina\McpBundle\Mcp;
 
 use Mcp\Schema\Tool;
+use Mcp\Schema\ToolAnnotations;
 use Mcp\Server\Builder;
 use Mcp\Server\Server;
 use Psr\Log\LoggerInterface;
@@ -57,11 +58,21 @@ class ServerFactory
             }
 
             $builder->add(
-                new Tool($tool->getName(), null, $tool->getInputSchema(), $tool->getDescription(), null),
+                new Tool($tool->getName(), null, $tool->getInputSchema(), $tool->getDescription(), $this->annotations($tool->getScope())),
                 new ToolHandler($tool, $token, $this->logger),
             );
         }
 
         return $builder;
+    }
+
+    private function annotations(string $scope): ToolAnnotations|null
+    {
+        return match ($scope) {
+            McpToolInterface::SCOPE_READ => new ToolAnnotations(readOnlyHint: true),
+            McpToolInterface::SCOPE_PROPOSE => new ToolAnnotations(readOnlyHint: false, destructiveHint: false),
+            McpToolInterface::SCOPE_APPROVE => new ToolAnnotations(readOnlyHint: false, destructiveHint: true),
+            default => null,
+        };
     }
 }

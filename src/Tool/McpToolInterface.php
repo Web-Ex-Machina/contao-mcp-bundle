@@ -24,6 +24,8 @@ interface McpToolInterface
 
     public const SCOPE_PROPOSE = 'propose';
 
+    public const SCOPE_APPROVE = 'approve';
+
     public function getName(): string;
 
     public function getDescription(): string;
@@ -34,7 +36,8 @@ interface McpToolInterface
     public function getInputSchema(): array;
 
     /**
-     * The token scope needed to see and call this tool: SCOPE_READ or SCOPE_PROPOSE.
+     * The token scope needed to see and call this tool: SCOPE_READ,
+     * SCOPE_PROPOSE or SCOPE_APPROVE.
      */
     public function getScope(): string;
 

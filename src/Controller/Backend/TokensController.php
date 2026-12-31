@@ -33,7 +33,7 @@ class TokensController extends AbstractMcpController
 {
     public const ROUTE = 'contao_mcp_tokens';
 
-    private const array SCOPES = [McpToolInterface::SCOPE_READ, McpToolInterface::SCOPE_PROPOSE];
+    private const array SCOPES = [McpToolInterface::SCOPE_READ, McpToolInterface::SCOPE_PROPOSE, McpToolInterface::SCOPE_APPROVE];
 
     public function __construct(
         private readonly TokenManager $tokenManager,
@@ -87,7 +87,7 @@ class TokensController extends AbstractMcpController
             'tokens' => $rows,
             'newToken' => $newToken,
             'isAdmin' => (bool) $user->admin,
-            'scopes' => self::SCOPES,
+            'scopes' => $this->offeredScopes($user),
             'requestToken' => $this->requestToken(),
             'messages' => $this->messages(),
         ]);
@@ -98,7 +98,7 @@ class TokensController extends AbstractMcpController
         $name = trim((string) $request->request->get('name')) ?: 'MCP token';
 
         // Read access is the base of every token
-        $scopes = array_values(array_unique([McpToolInterface::SCOPE_READ, ...array_intersect(self::SCOPES, $request->request->all('scopes'))]));
+        $scopes = array_values(array_unique([McpToolInterface::SCOPE_READ, ...array_intersect($this->offeredScopes($user), $request->request->all('scopes'))]));
 
         $expires = (string) $request->request->get('expires');
         $expiresAt = $expires !== '' && false !== ($time = strtotime($expires . ' 23:59:59')) ? $time : null;
@@ -106,6 +106,17 @@ class TokensController extends AbstractMcpController
         $issued = $this->tokenManager->issue((int) $user->id, $name, $scopes, $expiresAt);
 
         return $issued->plain;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function offeredScopes(BackendUser $user): array
+    {
+        // Approving from the chat acts as the user, so only reviewers may grant it
+        return McpAccess::canReview($user)
+            ? self::SCOPES
+            : array_values(array_diff(self::SCOPES, [McpToolInterface::SCOPE_APPROVE]));
     }
 
     private function revoke(int $id, BackendUser $user): void
