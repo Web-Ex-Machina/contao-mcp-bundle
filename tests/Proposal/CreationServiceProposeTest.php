@@ -271,8 +271,8 @@ final class CreationServiceProposeTest extends ContaoTestCase
     }
 
     /**
-     * Besides the anchor's own check, the chained record's kind is checked against the
-     * nearest existing page (or, for a text in a proposed article, the module and
+     * Besides the anchor's own check, the chained record's kind is checked against
+     * the nearest existing page (or, for a text in a proposed article, the module and
      * element rights).
      */
     public function testChainedProposalChecksItsOwnKind(): void
@@ -483,7 +483,7 @@ final class CreationServiceProposeTest extends ContaoTestCase
         $permissions
             ->method('canCreate')
             ->willReturnCallback(fn (string $table, array $row): bool => isset($row['pid'], $row['sorting'])
-                && [] === array_intersect(['create::' . $table, 'create::' . $table . '::' . ($row['title'] ?? '')], $this->readOnly))
+                && array_intersect(['create::' . $table, 'create::' . $table . '::' . ($row['title'] ?? '')], $this->readOnly) === [])
         ;
 
         $permissions

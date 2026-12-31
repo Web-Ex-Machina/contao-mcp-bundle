@@ -82,9 +82,9 @@ interface CreationTargetInterface
     public function canCreate(int $parentId, array $fields): bool;
 
     /**
-     * Whether the user could create this record under a parent that is itself still
-     * a proposal: the closest check possible before the parent exists, made against
-     * the nearest existing page of the chain.
+     * Whether the user could create this record under a parent that is itself still a
+     * proposal: the closest check possible before the parent exists, made against the
+     * nearest existing page of the chain.
      *
      * @param array<string, string> $fields normalized fields
      */

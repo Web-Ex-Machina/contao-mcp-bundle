@@ -89,7 +89,7 @@ final class PermissionsTest extends TestCase
 
     public function testModuleAndElementTypeAskContaoAttributes(): void
     {
-        $voter = new class implements VoterInterface {
+        $voter = new class() implements VoterInterface {
             public function vote(TokenInterface $token, mixed $subject, array $attributes, Vote|null $vote = null): int
             {
                 return match ([$attributes[0], $subject]) {

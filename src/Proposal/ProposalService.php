@@ -120,8 +120,8 @@ class ProposalService
      * fields; $force ignored; $withChildren approves its pending children too, each
      * with its edited fields from $descendantFields).
      *
-     * @param array<string, mixed>|string|null       $editedValue
-     * @param array<int, array<string, mixed>>       $descendantFields edited fields by proposal ID
+     * @param array<string, mixed>|string|null $editedValue
+     * @param array<int, array<string, mixed>> $descendantFields edited fields by proposal ID
      *
      * @throws AccessDeniedException if the reviewer may not edit the target
      */

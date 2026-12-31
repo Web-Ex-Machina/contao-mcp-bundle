@@ -32,8 +32,8 @@ use WebExMachina\McpBundle\Proposal\Creation\PageCreation;
 use WebExMachina\McpBundle\Security\Permissions;
 
 /**
- * The creation targets against Contao's own voters, for a user who is not an admin:
- * a "new" record must not be taken for a copy (a CreateAction row without sorting).
+ * The creation targets against Contao's own voters, for a user who is not an admin: a
+ * "new" record must not be taken for a copy (a CreateAction row without sorting).
  */
 final class CreationTargetVotersTest extends ContaoTestCase
 {
@@ -41,14 +41,20 @@ final class CreationTargetVotersTest extends ContaoTestCase
      * Page 1 is the root, 2 a regular page with every right, 3 a page outside the
      * mounts, 4 a page without the hierarchy rights.
      */
-    private const array PAGE_TYPES = [1 => 'root', 2 => 'regular', 3 => 'regular', 4 => 'regular'];
+    private const array PAGE_TYPES = [
+        1 => 'root',
+        2 => 'regular',
+        3 => 'regular',
+        4 => 'regular',
+    ];
 
     private const array MOUNTED = [1, 2, 4];
 
     /**
      * Article ID => page ID.
      */
-    private const array ARTICLES = [20 => 2, 30 => 3];
+    private const array ARTICLES = [20 => 2,
+        30 => 3];
 
     /**
      * @var list<string>

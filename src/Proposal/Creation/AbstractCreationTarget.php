@@ -142,32 +142,6 @@ abstract class AbstractCreationTarget implements CreationTargetInterface
     }
 
     /**
-     * The DCA defaults of the database fields, as DC_Table::create() applies them. A
-     * closure needs the DataContainer of the back office form: skipped.
-     *
-     * @return array<string, mixed>
-     */
-    private function dcaDefaults(string $table): array
-    {
-        $defaults = [];
-
-        foreach ($GLOBALS['TL_DCA'][$table]['fields'] ?? [] as $name => $config) {
-            if (! \is_array($config) || ! \array_key_exists('default', $config) || ! isset($config['sql']) || $config['default'] instanceof \Closure) {
-                continue;
-            }
-
-            $default = $config['default'];
-            $defaults[$name] = match (true) {
-                \is_array($default) => serialize($default),
-                \is_bool($default) => (int) $default,
-                default => $default,
-            };
-        }
-
-        return $defaults;
-    }
-
-    /**
      * The row to insert, without sorting and tstamp.
      *
      * @param array<string, string> $fields normalized fields
@@ -236,6 +210,32 @@ abstract class AbstractCreationTarget implements CreationTargetInterface
         $page = $this->framework->getAdapter(PageModel::class)->findWithDetails($pageId);
 
         return $page instanceof PageModel ? (int) $page->rootId : null;
+    }
+
+    /**
+     * The DCA defaults of the database fields, as DC_Table::create() applies them. A
+     * closure needs the DataContainer of the back office form: skipped.
+     *
+     * @return array<string, mixed>
+     */
+    private function dcaDefaults(string $table): array
+    {
+        $defaults = [];
+
+        foreach ($GLOBALS['TL_DCA'][$table]['fields'] ?? [] as $name => $config) {
+            if (! \is_array($config) || ! \array_key_exists('default', $config) || ! isset($config['sql']) || $config['default'] instanceof \Closure) {
+                continue;
+            }
+
+            $default = $config['default'];
+            $defaults[$name] = match (true) {
+                \is_array($default) => serialize($default),
+                \is_bool($default) => (int) $default,
+                default => $default,
+            };
+        }
+
+        return $defaults;
     }
 
     /**
