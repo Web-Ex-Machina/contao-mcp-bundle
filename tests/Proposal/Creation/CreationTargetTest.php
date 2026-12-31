@@ -336,19 +336,22 @@ final class CreationTargetTest extends ContaoTestCase
             'value' => 'Hi']), $this->inserted('tl_content')['headline']);
     }
 
+    /**
+     * Decided once the page exists (Contao's page voter needs its ID), in the alias
+     * update of the same transaction.
+     */
     public function testPublishInsertsThePagePublished(): void
     {
         $this->target('page')->insert(1, 10, ['title' => 'Coffrage'], 7, true);
 
-        $this->assertSame(1, $this->inserted('tl_page')['published']);
+        $this->assertSame(0, $this->inserted('tl_page')['published']);
+        $this->assertSame([['tl_page', ['alias' => '',
+            'published' => 1], ['id' => self::NEW_ID]]], $this->pageUpdates());
+        $this->assertContains(['commit'], $this->calls);
 
-        // In the insert itself, no second write
-        $this->assertSame([], array_filter($this->calls, static fn (array $call): bool => $call[0] === 'update' && isset($call[2]['published'])));
-
-        // Checked on the row about to be inserted
         $this->assertCount(1, $this->editChecks);
         [$table, $row, $field] = $this->editChecks[0];
-        $this->assertSame(['tl_page', 1, 'regular', 'Coffrage', 'published'], [$table, $row['pid'], $row['type'], $row['title'], $field]);
+        $this->assertSame(['tl_page', self::NEW_ID, 1, 'regular', 'Coffrage', 'published'], [$table, $row['id'], $row['pid'], $row['type'], $row['title'], $field]);
     }
 
     public function testPublishNeedsThePublishRight(): void
@@ -358,6 +361,7 @@ final class CreationTargetTest extends ContaoTestCase
         $this->target('page')->insert(1, 10, ['title' => 'Coffrage'], 7, true);
 
         $this->assertSame(0, $this->inserted('tl_page')['published']);
+        $this->assertSame([['tl_page', ['alias' => ''], ['id' => self::NEW_ID]]], $this->pageUpdates());
     }
 
     public function testWithoutPublishThePageStaysUnpublished(): void
@@ -365,6 +369,7 @@ final class CreationTargetTest extends ContaoTestCase
         $this->target('page')->insert(1, 10, ['title' => 'Coffrage'], 7);
 
         $this->assertSame(0, $this->inserted('tl_page')['published']);
+        $this->assertSame([['tl_page', ['alias' => ''], ['id' => self::NEW_ID]]], $this->pageUpdates());
         $this->assertSame([], $this->editChecks);
     }
 
@@ -380,6 +385,19 @@ final class CreationTargetTest extends ContaoTestCase
         $this->target('content')->insert(100, null, ['text' => '<p>A</p>'], 7, true);
         $this->assertSame(0, $this->inserted('tl_content')['invisible']);
         $this->assertSame([], $this->editChecks);
+    }
+
+    /**
+     * Updates of tl_page rows other than the siblings' sorting.
+     *
+     * @return list<array<int, mixed>>
+     */
+    private function pageUpdates(): array
+    {
+        return array_values(array_map(
+            static fn (array $call): array => \array_slice($call, 1),
+            array_filter($this->calls, static fn (array $call): bool => $call[0] === 'update' && $call[1] === 'tl_page' && ! isset($call[2]['sorting'])),
+        ));
     }
 
     /**

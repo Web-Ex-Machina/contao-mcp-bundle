@@ -237,8 +237,9 @@ class CreationService
     }
 
     /**
-     * Whether the page an approved page creation inserted is published; null for the
-     * other kinds, before the insert or once the page is gone.
+     * Whether the page an approved page creation inserted is published. Null for the
+     * other kinds, before the insert (no created_id), and once the created page has
+     * been deleted (neither published nor unpublished).
      */
     public function isPublished(McpProposalModel $proposal): bool|null
     {

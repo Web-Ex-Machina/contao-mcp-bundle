@@ -121,13 +121,9 @@ abstract class AbstractCreationTarget implements CreationTargetInterface
             $row['sorting'] = $this->sortingAfter($parentId, $after);
             $row['tstamp'] = time();
 
-            if ($publish) {
-                $row = $this->publishedRow($row);
-            }
-
             $this->connection->insert($table, $row);
             $id = (int) $this->connection->lastInsertId();
-            $this->afterInsert($id, ['id' => $id] + $row, $fields);
+            $this->afterInsert($id, ['id' => $id] + $row, $fields, $publish);
 
             $versions = $this->framework->createInstance(Versions::class, [$table, $id]);
             $versions->initialize();
@@ -175,25 +171,13 @@ abstract class AbstractCreationTarget implements CreationTargetInterface
     }
 
     /**
-     * The row to insert when asked to publish: unchanged unless the kind is
-     * inserted hidden.
-     *
-     * @param array<string, mixed> $row
-     *
-     * @return array<string, mixed>
-     */
-    protected function publishedRow(array $row): array
-    {
-        return $row;
-    }
-
-    /**
-     * Runs inside the insert transaction, once the record exists.
+     * Runs inside the insert transaction, once the record exists. $publish: asked to
+     * publish a kind inserted hidden (only a page uses it).
      *
      * @param array<string, mixed>  $row
      * @param array<string, string> $fields
      */
-    protected function afterInsert(int $id, array $row, array $fields): void
+    protected function afterInsert(int $id, array $row, array $fields, bool $publish = false): void
     {
     }
 

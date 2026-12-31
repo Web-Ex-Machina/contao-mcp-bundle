@@ -61,18 +61,14 @@ class PageCreation extends AbstractCreationTarget
     }
 
     /**
-     * Published in the insert itself, if the user may edit "published" of this row.
-     */
-    protected function publishedRow(array $row): array
-    {
-        return ['published' => $this->permissions->canEdit('tl_page', $row, 'published') ? 1 : 0] + $row;
-    }
-
-    /**
      * The alias save_callbacks (Contao's PageUrlListener among them) need the page in
      * the database: they generate or check the alias with its details.
+     *
+     * Asked to publish, the page is published in the same update if the user may edit
+     * "published" of the inserted page (its real ID: Contao's page voter needs it);
+     * otherwise it stays unpublished.
      */
-    protected function afterInsert(int $id, array $row, array $fields): void
+    protected function afterInsert(int $id, array $row, array $fields, bool $publish = false): void
     {
         $alias = $fields['alias'] ?? '';
         $dc = new ApplyDataContainer('tl_page', $id, 'alias', $alias, $row);
@@ -82,6 +78,12 @@ class PageCreation extends AbstractCreationTarget
             $alias = \is_array($callback) ? $system->importStatic($callback[0])->{$callback[1]}($alias, $dc) : $callback($alias, $dc);
         }
 
-        $this->connection->update('tl_page', ['alias' => $alias], ['id' => $id]);
+        $values = ['alias' => $alias];
+
+        if ($publish && $this->permissions->canEdit('tl_page', $row, 'published')) {
+            $values['published'] = 1;
+        }
+
+        $this->connection->update('tl_page', $values, ['id' => $id]);
     }
 }

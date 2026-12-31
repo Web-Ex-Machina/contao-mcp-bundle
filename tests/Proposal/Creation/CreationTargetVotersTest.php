@@ -14,16 +14,21 @@ namespace WebExMachina\McpBundle\Tests\Proposal\Creation;
 
 use Contao\BackendUser;
 use Contao\CoreBundle\Cache\CacheTagManager;
+use Contao\CoreBundle\Framework\Adapter;
 use Contao\CoreBundle\Routing\Page\PageRegistry;
 use Contao\CoreBundle\Security\ContaoCorePermissions;
+use Contao\CoreBundle\Security\Voter\BackendAccessVoter;
 use Contao\CoreBundle\Security\Voter\DataContainer\ArticleContentVoter;
 use Contao\CoreBundle\Security\Voter\DataContainer\ContentCompositionVoter;
 use Contao\CoreBundle\Security\Voter\DataContainer\ContentElementTypeVoter;
 use Contao\CoreBundle\Security\Voter\DataContainer\DefaultDataContainerVoter;
 use Contao\CoreBundle\Security\Voter\DataContainer\PagePermissionVoter;
+use Contao\DcaLoader;
 use Contao\LayoutModel;
 use Contao\PageModel;
+use Contao\System;
 use Contao\TestCase\ContaoTestCase;
+use Contao\Versions;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorage;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
@@ -46,14 +51,18 @@ final class CreationTargetVotersTest extends ContaoTestCase
 {
     /**
      * Page 1 is the root, 2 a regular page with every right, 3 a page outside the
-     * mounts, 4 a page without the hierarchy rights.
+     * mounts, 4 a page without the hierarchy rights; 42 the page an insert creates
+     * under 2 (mounted through its parent).
      */
     private const array PAGE_TYPES = [
         1 => 'root',
         2 => 'regular',
         3 => 'regular',
         4 => 'regular',
+        self::NEW_PAGE => 'regular',
     ];
+
+    private const int NEW_PAGE = 42;
 
     private const array MOUNTED = [1, 2, 4];
 
@@ -74,6 +83,42 @@ final class CreationTargetVotersTest extends ContaoTestCase
     private array $deniedModules = [];
 
     private bool $admin = false;
+
+    /**
+     * The user's allowed fields (tl_user.alexf).
+     *
+     * @var list<string>
+     */
+    private array $alexf = [];
+
+    /**
+     * tl_page updates: [values, criteria].
+     *
+     * @var list<array{0: array<string, mixed>, 1: array<string, mixed>}>
+     */
+    private array $pageUpdates = [];
+
+    /**
+     * Contao's own voters: mounted, may edit the page and its "published" field.
+     */
+    public function testPublishGrantedWithTheFieldRight(): void
+    {
+        $this->alexf = ['tl_page::title', 'tl_page::published'];
+
+        $this->target(PageCreation::class)->insert(2, null, ['title' => 'A'], 5, true);
+
+        $this->assertSame([[['alias' => '',
+            'published' => 1], ['id' => self::NEW_PAGE]]], $this->pageUpdates);
+    }
+
+    public function testPublishDeniedWithoutTheFieldRight(): void
+    {
+        $this->alexf = ['tl_page::title'];
+
+        $this->target(PageCreation::class)->insert(2, null, ['title' => 'A'], 5, true);
+
+        $this->assertSame([[['alias' => ''], ['id' => self::NEW_PAGE]]], $this->pageUpdates);
+    }
 
     public function testNewPageUnderAllowedPageIsGranted(): void
     {
@@ -167,7 +212,7 @@ final class CreationTargetVotersTest extends ContaoTestCase
                 fn (mixed $token, array $attributes, mixed $subject = null): bool => match ($attributes[0]) {
                     'ROLE_ADMIN' => $this->admin,
                     ContaoCorePermissions::USER_CAN_ACCESS_MODULE => ! \in_array($subject, $this->deniedModules, true),
-                    ContaoCorePermissions::USER_CAN_ACCESS_PAGE => \in_array((int) $subject, self::MOUNTED, true),
+                    ContaoCorePermissions::USER_CAN_ACCESS_PAGE => \in_array((int) $subject, [...self::MOUNTED, self::NEW_PAGE], true),
                     ContaoCorePermissions::USER_CAN_EDIT_PAGE_HIERARCHY,
                     ContaoCorePermissions::USER_CAN_EDIT_ARTICLE_HIERARCHY => (int) $subject !== 4,
                     ContaoCorePermissions::USER_CAN_ACCESS_ELEMENT_TYPE => ! \in_array($subject, $this->deniedElements, true),
@@ -199,7 +244,26 @@ final class CreationTargetVotersTest extends ContaoTestCase
             ->willReturn([])
         ;
 
+        $connection
+            ->method('lastInsertId')
+            ->willReturn((string) self::NEW_PAGE)
+        ;
+
+        $connection
+            ->method('update')
+            ->willReturnCallback(
+                function (string $table, array $values, array $criteria): int {
+                    if ($table === 'tl_page') {
+                        $this->pageUpdates[] = [$values, $criteria];
+                    }
+
+                    return 1;
+                }
+            )
+        ;
+
         $user = $this->createClassWithPropertiesStub(BackendUser::class, ['id' => 5,
+            'alexf' => $this->alexf,
             'pagemounts' => self::MOUNTED]);
 
         $tokenStorage = new TokenStorage();
@@ -242,12 +306,20 @@ final class CreationTargetVotersTest extends ContaoTestCase
             new ContentElementTypeVoter($decisions),
             new DefaultDataContainerVoter(),
             $this->moduleVoter(),
+            // Last: the field rights (alexf); the module rights are decided above
+            new BackendAccessVoter($this->createContaoFrameworkStub()),
         ];
 
         $fields = ['page' => ['title'],
             'article' => ['title'],
             'content' => ['text']];
 
-        return new $class($this->createStub(ContentReader::class), new Permissions($voters, $tokenStorage), $this->createContaoFrameworkStub(), $connection, $this->createStub(CacheTagManager::class), $fields);
+        $targetFramework = $this->createContaoFrameworkStub(
+            [System::class => new Adapter(System::class)],
+            [DcaLoader::class => $this->createStub(DcaLoader::class),
+                Versions::class => $this->createStub(Versions::class)],
+        );
+
+        return new $class($this->createStub(ContentReader::class), new Permissions($voters, $tokenStorage), $targetFramework, $connection, $this->createStub(CacheTagManager::class), $fields);
     }
 }
