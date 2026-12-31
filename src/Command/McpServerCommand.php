@@ -22,6 +22,8 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 use WebExMachina\McpBundle\Mcp\ServerFactory;
 use WebExMachina\McpBundle\Model\McpTokenModel;
 use WebExMachina\McpBundle\Security\TokenManager;
@@ -37,6 +39,7 @@ class McpServerCommand extends Command
         private readonly TokenManager $tokenManager,
         private readonly UserContext $userContext,
         private readonly ServerFactory $serverFactory,
+        private readonly RequestStack $requestStack,
     ) {
         parent::__construct();
     }
@@ -61,6 +64,12 @@ class McpServerCommand extends Command
 
             return Command::FAILURE;
         }
+
+        // A back office request, as for the /mcp route: Contao's version history (and
+        // other code run on approval) reads the current request
+        $request = Request::create('/contao/mcp');
+        $request->attributes->set('_scope', 'backend');
+        $this->requestStack->push($request);
 
         return (int) $this->serverFactory->create($token)->build()->run($this->createTransport());
     }

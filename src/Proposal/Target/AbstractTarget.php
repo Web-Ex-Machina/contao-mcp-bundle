@@ -113,9 +113,21 @@ abstract class AbstractTarget implements ProposalTargetInterface
             $stored = \is_array($callback) ? $system->importStatic($callback[0])->{$callback[1]}($stored, $dc) : $callback($stored, $dc);
         }
 
-        $this->connection->update($table, [$column => $stored,
-            'tstamp' => time()], ['id' => $recordId]);
-        $versions->create();
+        // The value and its version together: a value written without its proposal
+        // marked approved would be a conflict on the next try
+        $this->connection->beginTransaction();
+
+        try {
+            $this->connection->update($table, [$column => $stored,
+                'tstamp' => time()], ['id' => $recordId]);
+            $versions->create();
+            $this->connection->commit();
+        } catch (\Throwable $exception) {
+            $this->connection->rollBack();
+
+            throw $exception;
+        }
+
         $this->cacheTagManager->invalidateTags([\sprintf('contao.db.%s.%d', $table, $recordId)]);
     }
 

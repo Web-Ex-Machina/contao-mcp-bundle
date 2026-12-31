@@ -117,7 +117,7 @@ class ApproveProposalsTool extends AbstractReviewTool
 
             try {
                 $status = $this->proposalService->approve($proposal, $user, null, false, $cascade, [], $publish);
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) {
                 $results[] = ['id' => $id,
                     'status' => 'failed',
                     'message' => $e->getMessage()];
