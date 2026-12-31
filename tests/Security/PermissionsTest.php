@@ -15,6 +15,7 @@ namespace WebExMachina\McpBundle\Tests\Security;
 use Contao\CoreBundle\Security\ContaoCorePermissions;
 use Contao\CoreBundle\Security\DataContainer\CreateAction;
 use Contao\CoreBundle\Security\DataContainer\ReadAction;
+use Contao\CoreBundle\Security\DataContainer\UpdateAction;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorage;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
@@ -85,6 +86,43 @@ final class PermissionsTest extends TestCase
         $this->assertInstanceOf(CreateAction::class, $captured[1]);
         $this->assertSame('tl_article', $captured[1]->getDataSource());
         $this->assertSame(['pid' => 10], $captured[1]->getNew());
+    }
+
+    /**
+     * Contao's voters skip their edit checks when nothing changes: a write passes the
+     * value it writes.
+     */
+    public function testCanEditPassesTheNewValueWhenGiven(): void
+    {
+        $captured = [];
+        $voter = new class($captured) implements VoterInterface {
+            /**
+             * @param array<int, mixed> $captured
+             */
+            public function __construct(private array &$captured)
+            {
+            }
+
+            public function vote(TokenInterface $token, mixed $subject, array $attributes, Vote|null $vote = null): int
+            {
+                if ($subject instanceof UpdateAction) {
+                    $this->captured[] = $subject->getNew();
+                }
+
+                return self::ACCESS_GRANTED;
+            }
+        };
+
+        $permissions = new Permissions([$voter], $this->tokenStorage());
+        $row = ['id' => 2,
+            'pid' => 1,
+            'published' => 0];
+
+        $this->assertTrue($permissions->canEdit('tl_page', $row, 'published'));
+        $this->assertTrue($permissions->canEdit('tl_page', $row, 'published', 1));
+
+        // No new value: the voters check the edit right of the record
+        $this->assertSame([null, ['published' => 1]], $captured);
     }
 
     public function testModuleAndElementTypeAskContaoAttributes(): void

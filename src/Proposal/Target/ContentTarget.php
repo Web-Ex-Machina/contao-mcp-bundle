@@ -34,13 +34,13 @@ class ContentTarget extends AbstractTarget
         return 'tl_content';
     }
 
-    public function canEdit(string $id, string $field): bool
+    public function canEdit(string $id, string $field, string|null $value = null): bool
     {
         if (\in_array($field, self::META_FIELDS, true) && ! ($this->row($id)['overwriteMeta'] ?? false)) {
             return false;
         }
 
-        return parent::canEdit($id, $field);
+        return parent::canEdit($id, $field, $value);
     }
 
     public function normalize(string $id, string $field, string $value): string

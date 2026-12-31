@@ -62,7 +62,8 @@
         <div class="widget">
           <h3>{{ 'MCP.scopes'|trans }}</h3>
           {% for s in scopes %}
-            <label><input type="checkbox" name="scopes[]" value="{{ s }}" class="tl_checkbox" checked{% if s == 'read' %} disabled{% endif %}> {{ ('MCP.scope_' ~ s)|trans }}</label><br>
+            <label><input type="checkbox" name="scopes[]" value="{{ s }}" class="tl_checkbox"{% if s != 'approve' %} checked{% endif %}{% if s == 'read' %} disabled{% endif %}> {{ ('MCP.scope_' ~ s)|trans }}</label><br>
+            {% if s == 'approve' %}<p class="tl_help tl_tip">{{ 'MCP.scope_approve_help'|trans }}</p>{% endif %}
           {% endfor %}
         </div>
         <div class="widget">

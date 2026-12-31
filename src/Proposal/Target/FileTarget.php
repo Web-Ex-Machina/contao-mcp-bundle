@@ -52,7 +52,10 @@ class FileTarget extends AbstractTarget
         return (string) (StringUtil::deserialize($row['meta'] ?? null, true)[$language][$field] ?? '');
     }
 
-    public function canEdit(string $id, string $field): bool
+    /**
+     * The file rights do not depend on the value.
+     */
+    public function canEdit(string $id, string $field, string|null $value = null): bool
     {
         $row = $this->row($id);
 

@@ -50,6 +50,13 @@ final class CreationTargetTest extends ContaoTestCase
      */
     private array $calls = [];
 
+    /**
+     * Permissions::canEdit() calls: [table, row, field, new value if given].
+     *
+     * @var list<array<int, mixed>>
+     */
+    private array $editChecks = [];
+
     private Versions $versions;
 
     private CacheTagManager $tags;
@@ -74,6 +81,7 @@ final class CreationTargetTest extends ContaoTestCase
         $this->rows['tl_article'][100]['sorting'] = 128;
         $this->rows['tl_content'][1000]['sorting'] = 128;
         $this->calls = [];
+        $this->editChecks = [];
         $this->versions = $this->createStub(Versions::class);
         $this->tags = $this->createStub(CacheTagManager::class);
     }
@@ -329,6 +337,70 @@ final class CreationTargetTest extends ContaoTestCase
     }
 
     /**
+     * Decided once the page exists (Contao's page voter needs its ID), in the alias
+     * update of the same transaction.
+     */
+    public function testPublishInsertsThePagePublished(): void
+    {
+        $this->target('page')->insert(1, 10, ['title' => 'Coffrage'], 7, true);
+
+        $this->assertSame(0, $this->inserted('tl_page')['published']);
+        $this->assertSame([['tl_page', ['alias' => '',
+            'published' => 1], ['id' => self::NEW_ID]]], $this->pageUpdates());
+        $this->assertContains(['commit'], $this->calls);
+
+        $this->assertCount(1, $this->editChecks);
+        [$table, $row, $field, $newValue] = $this->editChecks[0];
+        $this->assertSame(['tl_page', self::NEW_ID, 1, 'regular', 'Coffrage', 'published', 1], [$table, $row['id'], $row['pid'], $row['type'], $row['title'], $field, $newValue]);
+    }
+
+    public function testPublishNeedsThePublishRight(): void
+    {
+        $this->readOnly[] = 'edit::tl_page::published';
+
+        $this->target('page')->insert(1, 10, ['title' => 'Coffrage'], 7, true);
+
+        $this->assertSame(0, $this->inserted('tl_page')['published']);
+        $this->assertSame([['tl_page', ['alias' => ''], ['id' => self::NEW_ID]]], $this->pageUpdates());
+    }
+
+    public function testWithoutPublishThePageStaysUnpublished(): void
+    {
+        $this->target('page')->insert(1, 10, ['title' => 'Coffrage'], 7);
+
+        $this->assertSame(0, $this->inserted('tl_page')['published']);
+        $this->assertSame([['tl_page', ['alias' => ''], ['id' => self::NEW_ID]]], $this->pageUpdates());
+        $this->assertSame([], $this->editChecks);
+    }
+
+    public function testArticlesAndTextsIgnorePublish(): void
+    {
+        $this->readOnly[] = 'edit::tl_article::published';
+        $this->readOnly[] = 'edit::tl_content::invisible';
+
+        $this->target('article')->insert(10, null, ['title' => 'Nouveau'], 7, true);
+        $this->assertSame(1, $this->inserted('tl_article')['published']);
+
+        $this->calls = [];
+        $this->target('content')->insert(100, null, ['text' => '<p>A</p>'], 7, true);
+        $this->assertSame(0, $this->inserted('tl_content')['invisible']);
+        $this->assertSame([], $this->editChecks);
+    }
+
+    /**
+     * Updates of tl_page rows other than the siblings' sorting.
+     *
+     * @return list<array<int, mixed>>
+     */
+    private function pageUpdates(): array
+    {
+        return array_values(array_map(
+            static fn (array $call): array => \array_slice($call, 1),
+            array_filter($this->calls, static fn (array $call): bool => $call[0] === 'update' && $call[1] === 'tl_page' && ! isset($call[2]['sorting'])),
+        ));
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function inserted(string $table): array
@@ -364,6 +436,17 @@ final class CreationTargetTest extends ContaoTestCase
         $permissions
             ->method('canCreate')
             ->willReturnCallback(fn (string $table, array $row): bool => isset($row['pid']) && ! \in_array('create::' . $table, $this->readOnly, true))
+        ;
+
+        $permissions
+            ->method('canEdit')
+            ->willReturnCallback(
+                function (string $table, array $row, string $field, mixed ...$newValue): bool {
+                    $this->editChecks[] = [$table, $row, $field, ...$newValue];
+
+                    return ! \in_array('edit::' . $table . '::' . $field, $this->readOnly, true);
+                }
+            )
         ;
 
         $page = $this->createClassWithPropertiesStub(PageModel::class, ['rootId' => 1]);

@@ -30,7 +30,7 @@ class ProposeCreateTool implements McpToolInterface
 
     public function getDescription(): string
     {
-        return 'Proposes a new page, article or text element. Nothing changes on the site: a human approves or rejects the proposal in the Contao back office, and only then is the record created. '
+        return 'Proposes a new page, article or text element. Nothing changes on the site: a human approves or rejects the proposal in the Contao back office (or, if the user allows it, in the chat), and only then is the record created. '
             . 'Give "parent" (ID of an existing page, or article for content) or "parentProposal" (ID of your own pending creation, to propose a whole tree); "after" = ID of the sibling to insert after (default last, only with "parent"). '
             . 'Targets and fields: page (title = page name, alias, pageTitle, description; created unpublished, the reviewer publishes), article (title, teaser, inColumn, default main), '
             . 'content (text as HTML, headline, headlineUnit h1-h6; parent is an article). '

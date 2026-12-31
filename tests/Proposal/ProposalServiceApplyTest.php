@@ -246,6 +246,41 @@ final class ProposalServiceApplyTest extends ContaoTestCase
         $this->assertSame('Withdrawn: Nope', $this->byId[2]->reason);
     }
 
+    /**
+     * Depth within the given set; same depth keeps the given order; a parent not in
+     * the set counts as none; a cycle does not loop.
+     */
+    public function testParentsFirstOrdersByDepth(): void
+    {
+        $create = ['action' => 'create',
+            'target_id' => ''];
+        $grandChild = $this->proposal(['id' => 4,
+            'parent_proposal' => 3,
+            ...$create]);
+        $field = $this->proposal(['id' => 9,
+            'parent_proposal' => 0]);
+        $child = $this->proposal(['id' => 3,
+            'parent_proposal' => 2,
+            ...$create]);
+        $orphan = $this->proposal(['id' => 5,
+            'parent_proposal' => 77,
+            ...$create]);
+        $parent = $this->proposal(['id' => 2,
+            'parent_proposal' => 0,
+            'action' => 'create']);
+        $cycleA = $this->proposal(['id' => 6,
+            'parent_proposal' => 7,
+            ...$create]);
+        $cycleB = $this->proposal(['id' => 7,
+            'parent_proposal' => 6,
+            ...$create]);
+
+        $sorted = ProposalService::parentsFirst([$grandChild, $field, $child, $orphan, $parent, $cycleA, $cycleB]);
+
+        $this->assertSame([9, 5, 2, 3, 6, 7, 4], array_map(static fn (McpProposalModel $proposal): int => (int) $proposal->id, $sorted));
+        $this->assertSame([], ProposalService::parentsFirst([]));
+    }
+
     public function testWithdrawRefusesReviewedOrForeign(): void
     {
         $cases = [

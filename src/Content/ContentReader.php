@@ -71,6 +71,10 @@ class ContentReader
             return null;
         }
 
+        // A page inserted in this request sits in the model registry without the alias
+        // set after its insert
+        $page->refresh();
+
         try {
             return $this->urlGenerator->generate($page, [], UrlGeneratorInterface::ABSOLUTE_URL);
         } catch (\Throwable) {

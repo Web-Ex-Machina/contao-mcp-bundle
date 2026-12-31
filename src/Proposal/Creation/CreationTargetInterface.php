@@ -99,7 +99,10 @@ interface CreationTargetInterface
      * Inserts the record after the given sibling (last if null or gone) and returns
      * its ID. Only CreationService::approve() calls this.
      *
+     * With $publish, a kind inserted hidden (a page) is inserted visible if the
+     * logged in user may publish it; the other kinds ignore it.
+     *
      * @param array<string, string> $fields normalized fields
      */
-    public function insert(int $parentId, int|null $after, array $fields, int $authorId): int;
+    public function insert(int $parentId, int|null $after, array $fields, int $authorId, bool $publish = false): int;
 }

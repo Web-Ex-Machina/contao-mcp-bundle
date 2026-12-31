@@ -109,7 +109,7 @@ abstract class AbstractCreationTarget implements CreationTargetInterface
      * Sorting, insert, alias, new version and cache invalidation in one transaction:
      * like a new record saved in the back office.
      */
-    public function insert(int $parentId, int|null $after, array $fields, int $authorId): int
+    public function insert(int $parentId, int|null $after, array $fields, int $authorId, bool $publish = false): int
     {
         $table = $this->getTable();
 
@@ -123,7 +123,7 @@ abstract class AbstractCreationTarget implements CreationTargetInterface
 
             $this->connection->insert($table, $row);
             $id = (int) $this->connection->lastInsertId();
-            $this->afterInsert($id, ['id' => $id] + $row, $fields);
+            $this->afterInsert($id, ['id' => $id] + $row, $fields, $publish);
 
             $versions = $this->framework->createInstance(Versions::class, [$table, $id]);
             $versions->initialize();
@@ -171,12 +171,13 @@ abstract class AbstractCreationTarget implements CreationTargetInterface
     }
 
     /**
-     * Runs inside the insert transaction, once the record exists.
+     * Runs inside the insert transaction, once the record exists. $publish: asked to
+     * publish a kind inserted hidden (only a page uses it).
      *
      * @param array<string, mixed>  $row
      * @param array<string, string> $fields
      */
-    protected function afterInsert(int $id, array $row, array $fields): void
+    protected function afterInsert(int $id, array $row, array $fields, bool $publish = false): void
     {
     }
 

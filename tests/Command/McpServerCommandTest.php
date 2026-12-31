@@ -20,6 +20,7 @@ use Mcp\Server\Transport\StdioTransport;
 use Mcp\Server\Transport\TransportInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorage;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\User\UserProviderInterface;
@@ -76,6 +77,7 @@ final class McpServerCommandTest extends ContaoTestCase
 
         $tokenStorage = new TokenStorage();
         $tokenManager = new TokenManager($framework);
+        $requestStack = new RequestStack();
 
         $input = fopen('php://memory', 'r+');
         fwrite($input, json_encode(['jsonrpc' => '2.0',
@@ -89,7 +91,7 @@ final class McpServerCommandTest extends ContaoTestCase
         $outputFile = (string) tempnam(sys_get_temp_dir(), 'mcp');
         $output = fopen($outputFile, 'w');
 
-        $command = new class($framework, $tokenManager, new UserContext($framework, $provider, $tokenStorage), new ServerFactory([], $tokenManager, new NullLogger(), 'test'), $input, $output) extends McpServerCommand {
+        $command = new class($framework, $tokenManager, new UserContext($framework, $provider, $tokenStorage), new ServerFactory([], $tokenManager, new NullLogger(), 'test'), $requestStack, $input, $output) extends McpServerCommand {
             /**
              * @param resource $in
              * @param resource $out
@@ -99,10 +101,11 @@ final class McpServerCommandTest extends ContaoTestCase
                 TokenManager $tokenManager,
                 UserContext $userContext,
                 ServerFactory $serverFactory,
+                RequestStack $requestStack,
                 private $in,
                 private $out
             ) {
-                parent::__construct($framework, $tokenManager, $userContext, $serverFactory);
+                parent::__construct($framework, $tokenManager, $userContext, $serverFactory, $requestStack);
             }
 
             /**
@@ -117,6 +120,9 @@ final class McpServerCommandTest extends ContaoTestCase
         $this->assertSame(0, (new CommandTester($command))->execute(['--token' => $plain]));
         $this->assertStringContainsString('Contao MCP', (string) file_get_contents($outputFile));
         $this->assertInstanceOf(TokenInterface::class, $tokenStorage->getToken());
+
+        // Contao's version history reads the current request (writes fail without one)
+        $this->assertSame('backend', $requestStack->getCurrentRequest()?->attributes->get('_scope'));
         unlink($outputFile);
     }
 
@@ -132,6 +138,7 @@ final class McpServerCommandTest extends ContaoTestCase
             $tokenManager,
             new UserContext($framework, $this->createStub(UserProviderInterface::class), new TokenStorage()),
             new ServerFactory([], $tokenManager, new NullLogger(), 'test'),
+            new RequestStack(),
         );
     }
 }

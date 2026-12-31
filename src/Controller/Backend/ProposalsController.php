@@ -96,7 +96,7 @@ class ProposalsController extends AbstractMcpController
             static fn (McpProposalModel $proposal): bool => \in_array((int) $proposal->id, $ids, true),
         ));
 
-        foreach (self::parentsFirst($proposals) as $proposal) {
+        foreach (ProposalService::parentsFirst($proposals) as $proposal) {
             $creation = self::isCreation($proposal);
 
             try {
@@ -142,7 +142,7 @@ class ProposalsController extends AbstractMcpController
                     }
                 }
 
-                $status = $this->proposalService->approve($proposal, $user, $fields === [] ? null : $fields, false, $action === 'approve_tree', $descendantFields);
+                $status = $this->proposalService->approve($proposal, $user, $fields === [] ? null : $fields, false, $action === 'approve_tree', $descendantFields, false);
 
                 if ($status === ProposalStatus::Conflict) {
                     $message->addError($this->trans('parent_gone', (int) $proposal->id));
@@ -303,47 +303,6 @@ class ProposalsController extends AbstractMcpController
         }
 
         return $result;
-    }
-
-    /**
-     * The proposals sorted so a creation comes after its parent proposal when both
-     * are in the list (stable otherwise).
-     *
-     * @param list<McpProposalModel> $proposals
-     *
-     * @return list<McpProposalModel>
-     */
-    private static function parentsFirst(array $proposals): array
-    {
-        $byId = [];
-
-        foreach ($proposals as $proposal) {
-            $byId[(int) $proposal->id] = $proposal;
-        }
-
-        $depth = static function (McpProposalModel $proposal) use ($byId): int {
-            $depth = 0;
-            $seen = [(int) $proposal->id => true];
-
-            while (isset($byId[$parent = (int) $proposal->parent_proposal]) && ! isset($seen[$parent])) {
-                $seen[$parent] = true;
-                $proposal = $byId[$parent];
-                ++$depth;
-            }
-
-            return $depth;
-        };
-
-        $depths = [];
-
-        foreach ($proposals as $proposal) {
-            $depths[(int) $proposal->id] = $depth($proposal);
-        }
-
-        // usort() is stable: same depth keeps the given order
-        usort($proposals, static fn (McpProposalModel $a, McpProposalModel $b): int => $depths[(int) $a->id] <=> $depths[(int) $b->id]);
-
-        return $proposals;
     }
 
     private static function isCreation(McpProposalModel $proposal): bool

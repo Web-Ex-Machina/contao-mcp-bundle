@@ -30,6 +30,8 @@ class UserContext
 {
     private McpTokenModel|null $token = null;
 
+    private BackendUser|null $user = null;
+
     /**
      * @param UserProviderInterface<UserInterface> $backendUserProvider
      */
@@ -65,6 +67,7 @@ class UserContext
 
         $this->tokenStorage->setToken(new UsernamePasswordToken($user, 'contao_backend', $user->getRoles()));
         $this->token = $token;
+        $this->user = $user;
 
         return $user;
     }
@@ -72,5 +75,13 @@ class UserContext
     public function current(): McpTokenModel
     {
         return $this->token ?? throw new \LogicException('No MCP token is logged in.');
+    }
+
+    /**
+     * The back end user the current token logged in.
+     */
+    public function user(): BackendUser
+    {
+        return $this->user ?? throw new \LogicException('No MCP token is logged in.');
     }
 }

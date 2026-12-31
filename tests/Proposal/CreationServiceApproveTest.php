@@ -62,6 +62,20 @@ final class CreationServiceApproveTest extends ContaoTestCase
      */
     private array $saved = [];
 
+    /**
+     * Publish flag each insert got, by created ID.
+     *
+     * @var array<int, bool>
+     */
+    private array $published = [];
+
+    /**
+     * tl_page.published by ID, as read back by isPublished().
+     *
+     * @var array<int, int>
+     */
+    private array $pagePublished = [];
+
     private int $nextId = 500;
 
     /**
@@ -88,6 +102,61 @@ final class CreationServiceApproveTest extends ContaoTestCase
         $this->saved = [];
         $this->nextId = 500;
         $this->stored = [];
+        $this->published = [];
+        $this->pagePublished = [];
+    }
+
+    public function testPublishIsPassedToTheInsert(): void
+    {
+        $this->service()->approve($this->add(10), $this->reviewer(), null, false, [], true);
+        $this->service()->approve($this->add(11), $this->reviewer());
+
+        $this->assertSame([500 => true,
+            501 => false], $this->published);
+    }
+
+    public function testPublishReachesChildren(): void
+    {
+        $page = $this->add(10, ['new_value' => '{"fields":{"title":"P"},"after":null}']);
+        $this->add(11, ['target_id' => '',
+            'parent_proposal' => 10,
+            'new_value' => '{"fields":{"title":"Sub"},"after":null}']);
+        $this->add(12, ['target_type' => 'article',
+            'target_table' => 'tl_article',
+            'target_id' => '',
+            'parent_proposal' => 11,
+            'new_value' => '{"fields":{"title":"A"},"after":null}']);
+
+        $this->assertSame(ProposalStatus::Approved, $this->proposalService()->approve($page, $this->reviewer(), null, false, true, [], true));
+
+        $this->assertSame(['page|1|null|{"title":"P"}|5', 'page|500|null|{"title":"Sub"}|5', 'article|501|null|{"title":"A"}|5'], $this->inserted);
+        $this->assertSame([500 => true,
+            501 => true,
+            502 => true], $this->published);
+    }
+
+    public function testIsPublishedReadsTheCreatedPage(): void
+    {
+        $service = $this->service();
+        $page = $this->add(10);
+        $service->approve($page, $this->reviewer(), null, false, [], true);
+
+        $this->pagePublished[500] = 1;
+        $this->assertTrue($service->isPublished($page));
+
+        $this->pagePublished[500] = 0;
+        $this->assertFalse($service->isPublished($page));
+
+        // Not approved yet, or not a page
+        $this->assertNull($service->isPublished($this->add(11)));
+        $this->assertNull($service->isPublished($this->add(12, ['target_type' => 'article',
+            'target_table' => 'tl_article',
+            'status' => 'approved',
+            'created_id' => 600])));
+
+        // The page is gone
+        unset($this->pagePublished[500]);
+        $this->assertNull($service->isPublished($page));
     }
 
     public function testApproveInsertsUnderParentAndStoresCreatedId(): void
@@ -598,7 +667,7 @@ final class CreationServiceApproveTest extends ContaoTestCase
             $target
                 ->method('insert')
                 ->willReturnCallback(
-                    function (int $parentId, int|null $after, array $fields, int $authorId) use ($type): int {
+                    function (int $parentId, int|null $after, array $fields, int $authorId, bool $publish = false) use ($type): int {
                         if (($fields['alias'] ?? '') === 'bad') {
                             throw new \RuntimeException('Alias "bad" exists.');
                         }
@@ -609,6 +678,7 @@ final class CreationServiceApproveTest extends ContaoTestCase
 
                         $this->inserted[] = implode('|', [$type, $parentId, json_encode($after), json_encode($fields, JSON_UNESCAPED_SLASHES), $authorId]);
                         $this->records[$type][$this->nextId] = [];
+                        $this->published[$this->nextId] = $publish;
 
                         return $this->nextId++;
                     }
@@ -646,6 +716,11 @@ final class CreationServiceApproveTest extends ContaoTestCase
                     return 1;
                 }
             )
+        ;
+
+        $connection
+            ->method('fetchOne')
+            ->willReturnCallback(fn (string $sql, array $params): int|false => str_contains($sql, 'tl_page') ? $this->pagePublished[(int) $params[0]] ?? false : false)
         ;
 
         return $connection;

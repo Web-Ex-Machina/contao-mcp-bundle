@@ -38,6 +38,37 @@ final class ServerFactoryTest extends ContaoTestCase
         $this->assertSame(['read_tool'], $names);
     }
 
+    public function testInstructionsMentionChatApprovalOnlyWithTheApproveScope(): void
+    {
+        $without = $this->rpc($this->factory()->create($this->token(['read'])), [])['init']['result']['instructions'];
+        $with = $this->rpc($this->factory()->create($this->token(['read', 'approve'])), [])['init']['result']['instructions'];
+
+        $this->assertStringContainsString('in the back office or, if the user allows it, in the chat', $without);
+        $this->assertStringNotContainsString('approve_proposals', $without);
+        $this->assertStringContainsString("only after the user's explicit yes in the chat", $with);
+        $this->assertStringStartsWith($without, $with);
+    }
+
+    public function testToolAnnotationsFollowScope(): void
+    {
+        $responses = $this->rpc(
+            $this->factory()->create($this->token(['read', 'propose', 'approve', 'odd'])),
+            [
+                ['jsonrpc' => '2.0',
+                    'id' => 1,
+                    'method' => 'tools/list'],
+            ],
+        );
+
+        $annotations = array_column($responses[1]['result']['tools'], 'annotations', 'name');
+        $this->assertSame(['readOnlyHint' => true], $annotations['read_tool']);
+        $this->assertSame(['readOnlyHint' => false,
+            'destructiveHint' => false], $annotations['propose_tool']);
+        $this->assertSame(['readOnlyHint' => false,
+            'destructiveHint' => true], $annotations['approve_tool']);
+        $this->assertArrayNotHasKey('annotations', $responses[1]['result']['tools'][3]);
+    }
+
     public function testResultIsJsonText(): void
     {
         $responses = $this->rpc($this->factory()->create($this->token(['read'])), [$this->call('read_tool', ['id' => 5])]);
@@ -116,7 +147,43 @@ final class ServerFactoryTest extends ContaoTestCase
             }
         };
 
-        return new ServerFactory([$read, $propose], new TokenManager($this->createStub(ContaoFramework::class)), new NullLogger(), 'test');
+        return new ServerFactory([$read, $propose, $this->tool('approve_tool', 'approve'), $this->tool('odd_tool', 'odd')], new TokenManager($this->createStub(ContaoFramework::class)), new NullLogger(), 'test');
+    }
+
+    private function tool(string $name, string $scope): McpToolInterface
+    {
+        return new readonly class($name, $scope) implements McpToolInterface {
+            public function __construct(
+                private string $name,
+                private string $scope
+            ) {
+            }
+
+            public function getName(): string
+            {
+                return $this->name;
+            }
+
+            public function getDescription(): string
+            {
+                return 'Tool.';
+            }
+
+            public function getInputSchema(): array
+            {
+                return ['type' => 'object'];
+            }
+
+            public function getScope(): string
+            {
+                return $this->scope;
+            }
+
+            public function execute(array $arguments): array
+            {
+                return [];
+            }
+        };
     }
 
     /**

@@ -68,11 +68,15 @@ abstract class AbstractTarget implements ProposalTargetInterface
         return $row === null ? null : (string) ($row[$field] ?? '');
     }
 
-    public function canEdit(string $id, string $field): bool
+    public function canEdit(string $id, string $field, string|null $value = null): bool
     {
         $row = $this->row($id);
 
-        return $row !== null && $this->permissions->canEdit($this->getTable(), $row, $field);
+        if ($row === null) {
+            return false;
+        }
+
+        return $this->permissions->canEdit($this->getTable(), $row, $field, $value);
     }
 
     public function normalize(string $id, string $field, string $value): string
@@ -109,9 +113,21 @@ abstract class AbstractTarget implements ProposalTargetInterface
             $stored = \is_array($callback) ? $system->importStatic($callback[0])->{$callback[1]}($stored, $dc) : $callback($stored, $dc);
         }
 
-        $this->connection->update($table, [$column => $stored,
-            'tstamp' => time()], ['id' => $recordId]);
-        $versions->create();
+        // The value and its version together: a value written without its proposal
+        // marked approved would be a conflict on the next try
+        $this->connection->beginTransaction();
+
+        try {
+            $this->connection->update($table, [$column => $stored,
+                'tstamp' => time()], ['id' => $recordId]);
+            $versions->create();
+            $this->connection->commit();
+        } catch (\Throwable $exception) {
+            $this->connection->rollBack();
+
+            throw $exception;
+        }
+
         $this->cacheTagManager->invalidateTags([\sprintf('contao.db.%s.%d', $table, $recordId)]);
     }
 

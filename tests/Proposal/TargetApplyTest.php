@@ -36,6 +36,40 @@ final class TargetApplyTest extends ContaoTestCase
         parent::tearDown();
     }
 
+    /**
+     * The value and its version are written together: a value without its proposal
+     * marked approved would turn into a conflict on the next try.
+     */
+    public function testApplyRollsBackWhenTheVersionFails(): void
+    {
+        $versions = $this->createStub(Versions::class);
+        $versions
+            ->method('create')
+            ->willThrowException(new \RuntimeException('no request'))
+        ;
+
+        $connection = $this->createMock(Connection::class);
+        $connection
+            ->expects($this->once())
+            ->method('beginTransaction')
+        ;
+
+        $connection
+            ->expects($this->once())
+            ->method('rollBack')
+        ;
+
+        $connection
+            ->expects($this->never())
+            ->method('commit')
+        ;
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('no request');
+
+        $this->pageTarget($versions, $connection, $this->createStub(CacheTagManager::class))->apply('10', 'pageTitle', '', 'New title');
+    }
+
     public function testApplyWritesAndCreatesVersion(): void
     {
         $versions = $this->createMock(Versions::class);

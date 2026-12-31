@@ -55,12 +55,20 @@ class Permissions
     }
 
     /**
+     * Without $newValue (null) whether the field may be edited at all: the voters
+     * then check the edit right of the record. With it, whether the field may be
+     * changed to that value. Contao's voters skip their edit checks (the page chmod
+     * among them) when the new value is the current one, so a write passes the value
+     * it writes.
+     *
      * @param array<string, mixed> $row
      */
-    public function canEdit(string $table, array $row, string $field): bool
+    public function canEdit(string $table, array $row, string $field, mixed $newValue = null): bool
     {
+        $action = $newValue === null ? new UpdateAction($table, $row) : new UpdateAction($table, $row, [$field => $newValue]);
+
         return $this->isGranted(ContaoCorePermissions::USER_CAN_EDIT_FIELD_OF_TABLE, $table . '::' . $field)
-            && $this->isGranted(ContaoCorePermissions::DC_PREFIX . $table, new UpdateAction($table, $row, [$field => $row[$field] ?? null]));
+            && $this->isGranted(ContaoCorePermissions::DC_PREFIX . $table, $action);
     }
 
     /**

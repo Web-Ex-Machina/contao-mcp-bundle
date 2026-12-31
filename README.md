@@ -1,10 +1,10 @@
 # Contao MCP Bundle
 
-Let any AI read your Contao site and suggest SEO and translation fixes, through the [Model Context Protocol](https://modelcontextprotocol.io). A human approves every change in the back office.
+Let any AI read your Contao site and suggest SEO and translation fixes, through the [Model Context Protocol](https://modelcontextprotocol.io). A human approves every change, in the back office or in the chat.
 
 - Works with any MCP client: Claude Desktop, Claude Code, local models, cloud agents…
 - No AI inside, no AI API key: you bring your own AI.
-- The AI never writes content. It makes **proposals**; you approve, edit or reject them.
+- The AI never writes content on its own. It makes **proposals**; you approve, edit or reject them, in the back office or, with an opt-in token scope, in the chat.
 - The AI acts with **your** Contao rights: page mounts, file mounts and field permissions apply.
 
 > [!WARNING]
@@ -27,6 +27,7 @@ Then update the database (`contao:migrate` or the Contao Manager).
 1. **Rights.** In *Users* or *User groups*, section *MCP*: tick **Use MCP** (create tokens) and/or **Review MCP proposals**. Admins have both.
 2. **Token.** In the back office menu *MCP (AI) → My MCP tokens*, create a token. Copy it: it is shown once.
    - *Read the site* is always on. Untick *Make proposals* for a read-only AI.
+   - *Approve and publish* (off by default, only for users who may review): the AI applies the proposals you approve in the chat (see [Approving in the chat](#approving-in-the-chat)).
 3. **Connect your AI**, locally or remotely (below).
 4. **Review.** *MCP (AI) → AI proposals* lists the pending proposals.
 
@@ -78,6 +79,8 @@ claude mcp add --transport http contao https://www.example.com/mcp --header "Aut
 | `propose_change` | propose | Proposes a new value for one field |
 | `propose_create` | propose | Proposes a new page, article or text element under a parent (or changes your pending one) |
 | `withdraw_proposal` | propose | Withdraws one of your pending proposals (only when you ask) |
+| `approve_proposals` | approve | Applies your own proposals you approved in the chat, and publishes new pages |
+| `reject_proposals` | approve | Rejects your own proposals you turned down in the chat |
 
 Fields that can be proposed:
 
@@ -120,6 +123,20 @@ contao_mcp:
 - If someone changed the field since the proposal, it becomes a **conflict**: nothing is written, the screen shows the value now in the database. *Apply anyway* overwrites it on purpose.
 - A reviewer only sees and applies proposals they could edit themselves.
 - HTML is cleaned with the allowed tags of the settings; scripts are removed.
+
+## Approving in the chat
+
+With the *Approve and publish* scope, you can say yes in the chat instead of opening the back office: the AI shows what will change, you agree, it calls `approve_proposals`.
+
+- Only **your own** pending proposals (made with your tokens), as **you**: your review right and your edit and create rights apply, exactly as with the *Approve* button. The review right is checked again at every HTTP request, and each time the local server starts.
+- `proposals`: the IDs; `withChildren` (default true): a creation's pending children are approved with it, parents first; `publish` (default true): new pages are inserted **published** if you may publish pages, unpublished otherwise (the result says which).
+- A conflict is reported, never forced: *Apply anyway* and edited values stay in the back office. One bad ID fails alone; the others still run.
+- The result gives, per proposal, its status, the ID of the created record and the public URL of the page concerned.
+- `reject_proposals` records a "no", with an optional `reason`; a rejected creation takes its pending children along.
+- Each approval and rejection is logged in the Contao system log, with your user and the token prefix; the record changes are in the version history.
+
+> [!IMPORTANT]
+> Contao cannot see the chat. It only sees your token calling `approve_proposals`. What stops an AI from approving without asking you is your AI client (Claude asks before each tool call unless you allowed the tool), helped by the tool's description and MCP annotations (`destructiveHint`). Nothing on the server can prove you said yes. Give this scope only to tokens used with a client you trust to ask you, and keep it off otherwise.
 
 ## For developers
 

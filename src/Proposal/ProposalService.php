@@ -77,11 +77,12 @@ class ProposalService
         $id = $target->canonicalId($id) ?? throw new ToolException(\sprintf('%s not found or not accessible.', ucfirst($type)));
         $old = (string) $target->readValue($id, $field, $language);
 
-        if (! $target->canEdit($id, $field)) {
+        $new = $target->normalize($id, $field, $value);
+
+        // With the value: Contao's voters check the edit rights only for a change
+        if (! $target->canEdit($id, $field, $new)) {
             throw new ToolException(\sprintf('You may not change "%s" of %s %s.', $field, $type, $id));
         }
-
-        $new = $target->normalize($id, $field, $value);
 
         if ($new === $old) {
             throw new ToolException('The proposed value is the current value.');
@@ -118,21 +119,25 @@ class ProposalService
      *
      * A creation is handed to CreationService::approve() ($editedValue: the edited
      * fields; $force ignored; $withChildren approves its pending children too, each
-     * with its edited fields from $descendantFields).
+     * with its edited fields from $descendantFields; $publish inserts a new page
+     * published if the reviewer may publish it).
      *
      * @param array<string, mixed>|string|null $editedValue
      * @param array<int, array<string, mixed>> $descendantFields edited fields by proposal ID
      *
-     * @throws AccessDeniedException if the reviewer may not edit the target
+     * @throws AccessDeniedException     if the reviewer may not edit the target
+     * @throws \LogicException           if already reviewed or the parent is a proposal not approved yet
+     * @throws \InvalidArgumentException if the edited value has the wrong kind
+     * @throws \RuntimeException         if the target is unknown or the insert fails
      */
-    public function approve(McpProposalModel $proposal, BackendUser $reviewer, array|string|null $editedValue = null, bool $force = false, bool $withChildren = false, array $descendantFields = []): ProposalStatus
+    public function approve(McpProposalModel $proposal, BackendUser $reviewer, array|string|null $editedValue = null, bool $force = false, bool $withChildren = false, array $descendantFields = [], bool $publish = false): ProposalStatus
     {
         if ($this->isCreation($proposal)) {
             if (\is_string($editedValue)) {
                 throw new \InvalidArgumentException('The edited fields of a creation must be an array.');
             }
 
-            return $this->creations->approve($proposal, $reviewer, $editedValue, $withChildren, $descendantFields);
+            return $this->creations->approve($proposal, $reviewer, $editedValue, $withChildren, $descendantFields, $publish);
         }
 
         if (\is_array($editedValue)) {
@@ -146,7 +151,10 @@ class ProposalService
         $field = (string) $proposal->field;
         $language = (string) $proposal->language;
 
-        if (! $target->canEdit($id, $field)) {
+        $new = $editedValue === null ? (string) $proposal->new_value : $target->normalize($id, $field, $editedValue);
+
+        // With the value written: Contao's voters check the edit rights only for a change
+        if (! $target->canEdit($id, $field, $new)) {
             throw new AccessDeniedException(\sprintf('You may not change "%s" of %s %s.', $field, $proposal->target_type, $id));
         }
 
@@ -157,11 +165,8 @@ class ProposalService
             return $this->review($proposal, $reviewer, ProposalStatus::Conflict);
         }
 
-        if ($editedValue !== null) {
-            $proposal->new_value = $target->normalize($id, $field, $editedValue);
-        }
-
-        $target->apply($id, $field, $language, (string) $proposal->new_value);
+        $proposal->new_value = $new;
+        $target->apply($id, $field, $language, $new);
 
         return $this->review($proposal, $reviewer, ProposalStatus::Approved);
     }
@@ -289,6 +294,47 @@ class ProposalService
         }
 
         return $result;
+    }
+
+    /**
+     * The proposals sorted so a creation comes after its parent proposal when both
+     * are in the list (stable otherwise).
+     *
+     * @param list<McpProposalModel> $proposals
+     *
+     * @return list<McpProposalModel>
+     */
+    public static function parentsFirst(array $proposals): array
+    {
+        $byId = [];
+
+        foreach ($proposals as $proposal) {
+            $byId[(int) $proposal->id] = $proposal;
+        }
+
+        $depth = static function (McpProposalModel $proposal) use ($byId): int {
+            $depth = 0;
+            $seen = [(int) $proposal->id => true];
+
+            while (isset($byId[$parent = (int) $proposal->parent_proposal]) && ! isset($seen[$parent])) {
+                $seen[$parent] = true;
+                $proposal = $byId[$parent];
+                ++$depth;
+            }
+
+            return $depth;
+        };
+
+        $depths = [];
+
+        foreach ($proposals as $proposal) {
+            $depths[(int) $proposal->id] = $depth($proposal);
+        }
+
+        // usort() is stable: same depth keeps the given order
+        usort($proposals, static fn (McpProposalModel $a, McpProposalModel $b): int => $depths[(int) $a->id] <=> $depths[(int) $b->id]);
+
+        return $proposals;
     }
 
     private function isCreation(McpProposalModel $proposal): bool

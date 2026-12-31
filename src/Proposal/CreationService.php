@@ -150,7 +150,8 @@ class CreationService
      * written. Returns Conflict without inserting if the parent record is gone (no
      * force for creations). Children waiting for this proposal get the new record as
      * their parent; with $withChildren they are approved too, depth first, and one
-     * that fails stays pending without undoing this one.
+     * that fails stays pending without undoing this one. With $publish a new page is
+     * inserted published if the reviewer may publish it (children too).
      *
      * @param array<string, mixed>|null        $editedFields     merged over the stored fields
      * @param array<int, array<string, mixed>> $descendantFields the same for the children approved with it, by proposal ID
@@ -160,7 +161,7 @@ class CreationService
      * @throws ToolException         if the edited fields are invalid
      * @throws \RuntimeException     if the insert fails (nothing stays inserted)
      */
-    public function approve(McpProposalModel $proposal, BackendUser $reviewer, array|null $editedFields = null, bool $withChildren = false, array $descendantFields = []): ProposalStatus
+    public function approve(McpProposalModel $proposal, BackendUser $reviewer, array|null $editedFields = null, bool $withChildren = false, array $descendantFields = [], bool $publish = false): ProposalStatus
     {
         if ($proposal->action !== ProposalAction::Create->value) {
             throw new \LogicException(\sprintf('Proposal %d is not a creation.', $proposal->id));
@@ -202,7 +203,7 @@ class CreationService
 
         try {
             // A sibling deleted since the proposal: insert last
-            $proposal->created_id = $target->insert($parent, $after !== null && $target->isSibling($parent, $after) ? $after : null, $fields, (int) $reviewer->id);
+            $proposal->created_id = $target->insert($parent, $after !== null && $target->isSibling($parent, $after) ? $after : null, $fields, (int) $reviewer->id, $publish);
         } catch (\Throwable $exception) {
             $proposal->new_value = $stored;
             $this->connection->executeStatement('UPDATE tl_mcp_proposal SET status = ? WHERE id = ?', [$previousStatus, (int) $proposal->id]);
@@ -225,7 +226,7 @@ class CreationService
         if ($withChildren) {
             foreach ($children as $child) {
                 try {
-                    $this->approve($child, $reviewer, $descendantFields[(int) $child->id] ?? null, true, $descendantFields);
+                    $this->approve($child, $reviewer, $descendantFields[(int) $child->id] ?? null, true, $descendantFields, $publish);
                 } catch (AccessDeniedException|\RuntimeException|\LogicException) {
                     // Stays pending under the new record, approvable on its own
                 }
@@ -233,6 +234,22 @@ class CreationService
         }
 
         return $status;
+    }
+
+    /**
+     * Whether the page an approved page creation inserted is published. Null for the
+     * other kinds, before the insert (no created_id), and once the created page has
+     * been deleted (neither published nor unpublished).
+     */
+    public function isPublished(McpProposalModel $proposal): bool|null
+    {
+        if ($proposal->action !== ProposalAction::Create->value || $proposal->target_type !== 'page' || (int) $proposal->created_id === 0) {
+            return null;
+        }
+
+        $published = $this->connection->fetchOne('SELECT published FROM tl_page WHERE id = ?', [(int) $proposal->created_id]);
+
+        return $published === false ? null : (bool) $published;
     }
 
     /**
