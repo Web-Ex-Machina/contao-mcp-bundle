@@ -192,7 +192,7 @@ final class CreationTargetTest extends ContaoTestCase
         $row = $this->inserted('tl_page');
         $this->assertSame(1, $row['pid']);
         $this->assertSame('regular', $row['type']);
-        $this->assertSame('', $row['published']);
+        $this->assertSame(0, $row['published']);
         $this->assertSame('Coffrage', $row['title']);
         $this->assertSame(192, $row['sorting']);
         $this->assertGreaterThan(0, $row['tstamp']);
@@ -230,7 +230,7 @@ final class CreationTargetTest extends ContaoTestCase
         $this->assertSame(1, $row['enableCanonical']);
         $this->assertSame('index,follow', $row['robots']);
         $this->assertSame(serialize(['map_default']), $row['sitemap']);
-        $this->assertSame('', $row['published']);
+        $this->assertSame(0, $row['published']);
         $this->assertSame('regular', $row['type']);
         $this->assertSame('Mine', $row['pageTitle']);
         $this->assertSame(1, $row['pid']);
@@ -300,7 +300,7 @@ final class CreationTargetTest extends ContaoTestCase
 
         $article = $this->inserted('tl_article');
         $this->assertSame(10, $article['pid']);
-        $this->assertSame('1', $article['published']);
+        $this->assertSame(1, $article['published']);
         $this->assertSame(7, $article['author']);
         $this->assertSame('main', $article['inColumn']);
         $this->assertSame(256, $article['sorting']);
@@ -313,7 +313,7 @@ final class CreationTargetTest extends ContaoTestCase
         $this->assertSame(100, $content['pid']);
         $this->assertSame('tl_article', $content['ptable']);
         $this->assertSame('text', $content['type']);
-        $this->assertSame('', $content['invisible']);
+        $this->assertSame(0, $content['invisible']);
         $this->assertSame('<p>A</p>', $content['text']);
         $this->assertSame(serialize(['unit' => 'h2',
             'value' => 'Hi']), $content['headline']);

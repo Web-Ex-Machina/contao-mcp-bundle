@@ -56,7 +56,7 @@ class PageCreation extends AbstractCreationTarget
     {
         return ['pid' => $parentId,
             'type' => 'regular',
-            'published' => ''] + $fields;
+            'published' => 0] + $fields;
     }
 
     /**

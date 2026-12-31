@@ -85,7 +85,7 @@ class ContentCreation extends AbstractCreationTarget
         return ['pid' => $parentId,
             'ptable' => 'tl_article',
             'type' => 'text',
-            'invisible' => ''] + ['headline' => $headline] + $fields;
+            'invisible' => 0] + ['headline' => $headline] + $fields;
     }
 
     protected function siblingCriteria(int $parentId): array

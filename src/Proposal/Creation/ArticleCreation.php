@@ -76,7 +76,7 @@ class ArticleCreation extends AbstractCreationTarget
     protected function newRow(int $parentId, array $fields): array
     {
         return ['pid' => $parentId,
-            'published' => '1'] + $fields + ['inColumn' => 'main'];
+            'published' => 1] + $fields + ['inColumn' => 'main'];
     }
 
     protected function insertedRow(int $parentId, array $fields, int $authorId): array
