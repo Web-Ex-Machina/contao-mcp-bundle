@@ -52,40 +52,74 @@
           </thead>
           <tbody>
             {% for p in proposals %}
-              <tr class="hover-row">
+              {% set open = p.status in ['pending', 'conflict'] %}
+              <tr class="hover-row"{% if p.status == 'withdrawn' %} style="opacity:.6"{% endif %}>
                 <td class="tl_file_list">
-                  {% if p.status in ['pending', 'conflict'] %}<input type="checkbox" name="ids[]" value="{{ p.id }}" class="tl_checkbox">{% endif %}
+                  {% if open %}<input type="checkbox" name="ids[]" value="{{ p.id }}" class="tl_checkbox">{% endif %}
                 </td>
-                <td class="tl_file_list">
-                  {{ p.type }} {{ p.targetId }}
-                  {% if edit_params[p.type] is defined %}
-                    <br><a href="{{ path('contao_backend', edit_params[p.type]|merge({id: p.targetId})) }}">{{ 'MCP.edit'|trans }}</a>
-                  {% endif %}
-                </td>
-                <td class="tl_file_list">{{ p.field }}{% if p.language %} ({{ p.language }}){% endif %}</td>
-                <td class="tl_file_list">
-                  {% if p.html %}<pre style="white-space:pre-wrap">{{ p.old }}</pre>{% else %}{{ p.old }}{% endif %}
-                  {% if p.live is not null %}
-                    <p class="tl_error"><strong>{{ 'MCP.live'|trans }}:</strong></p>
-                    {% if p.html %}<pre style="white-space:pre-wrap">{{ p.live }}</pre>{% else %}<p>{{ p.live }}</p>{% endif %}
-                  {% endif %}
-                </td>
-                <td class="tl_file_list">
-                  {% if p.status in ['pending', 'conflict'] %}
-                    <textarea name="value[{{ p.id }}]" class="tl_textarea" rows="{{ p.html ? 6 : 2 }}" cols="40">{{ p.new }}</textarea>
-                  {% else %}
-                    {{ p.new }}
-                  {% endif %}
-                </td>
+                {% if p.action == 'create' %}
+                  <td class="tl_file_list"{% if p.depth > 0 %} style="padding-left:{{ p.depth * 20 + 6 }}px"{% endif %}>
+                    {% if p.depth > 0 %}↳ {% endif %}<strong>{{ ('MCP.new_' ~ p.type)|trans }}</strong> #{{ p.id }}
+                    <br>{{ 'MCP.under'|trans([p.parentLabel]) }}
+                    {% if p.status == 'approved' and p.createdId and edit_params[p.type] is defined %}
+                      <br><a href="{{ path('contao_backend', edit_params[p.type]|merge({id: p.createdId})) }}">{{ 'MCP.edit'|trans }}</a>
+                    {% endif %}
+                  </td>
+                  <td class="tl_file_list" colspan="3">
+                    {% if p.status == 'conflict' %}
+                      <p class="tl_error">{{ 'MCP.parent_gone'|trans([p.id]) }}</p>
+                    {% endif %}
+                    {% for name, value in p.fields %}
+                      {% set html = name in ['text', 'teaser'] %}
+                      <div>
+                        <strong>{{ name }}</strong><br>
+                        {% if open %}
+                          <textarea name="fields[{{ p.id }}][{{ name }}]" class="tl_textarea" rows="{{ html ? 6 : 2 }}" cols="60">{{ value }}</textarea>
+                        {% elseif html %}
+                          <pre style="white-space:pre-wrap">{{ value }}</pre>
+                        {% else %}
+                          {{ value }}
+                        {% endif %}
+                      </div>
+                    {% endfor %}
+                  </td>
+                {% else %}
+                  <td class="tl_file_list">
+                    {{ p.type }} {{ p.targetId }}
+                    {% if edit_params[p.type] is defined %}
+                      <br><a href="{{ path('contao_backend', edit_params[p.type]|merge({id: p.targetId})) }}">{{ 'MCP.edit'|trans }}</a>
+                    {% endif %}
+                  </td>
+                  <td class="tl_file_list">{{ p.field }}{% if p.language %} ({{ p.language }}){% endif %}</td>
+                  <td class="tl_file_list">
+                    {% if p.html %}<pre style="white-space:pre-wrap">{{ p.old }}</pre>{% else %}{{ p.old }}{% endif %}
+                    {% if p.live is not null %}
+                      <p class="tl_error"><strong>{{ 'MCP.live'|trans }}:</strong></p>
+                      {% if p.html %}<pre style="white-space:pre-wrap">{{ p.live }}</pre>{% else %}<p>{{ p.live }}</p>{% endif %}
+                    {% endif %}
+                  </td>
+                  <td class="tl_file_list">
+                    {% if open %}
+                      <textarea name="value[{{ p.id }}]" class="tl_textarea" rows="{{ p.html ? 6 : 2 }}" cols="40">{{ p.new }}</textarea>
+                    {% else %}
+                      {{ p.new }}
+                    {% endif %}
+                  </td>
+                {% endif %}
                 <td class="tl_file_list">{{ p.reason }}</td>
                 <td class="tl_file_list">{{ p.user }}<br>{{ p.date|date('Y-m-d H:i') }}<br>{{ ('MCP.status_' ~ p.status)|trans }}</td>
                 <td class="tl_file_list">
-                  {% if p.status == 'pending' %}
+                  {% if p.canApprove %}
                     <button type="submit" name="row_action" value="approve|{{ p.id }}" class="tl_submit">{{ 'MCP.approve'|trans }}</button>
-                  {% elseif p.status == 'conflict' %}
+                    {% if p.hasChildren %}
+                      <button type="submit" name="row_action" value="approve_tree|{{ p.id }}" class="tl_submit">{{ 'MCP.approve_tree'|trans }}</button>
+                    {% endif %}
+                  {% elseif p.status == 'pending' %}
+                    <p>{{ 'MCP.waits_parent'|trans }}</p>
+                  {% elseif p.status == 'conflict' and p.action != 'create' %}
                     <button type="submit" name="row_action" value="force|{{ p.id }}" class="tl_submit">{{ 'MCP.force'|trans }}</button>
                   {% endif %}
-                  {% if p.status in ['pending', 'conflict'] %}
+                  {% if open %}
                     <button type="submit" name="row_action" value="reject|{{ p.id }}" class="tl_submit">{{ 'MCP.reject'|trans }}</button>
                   {% endif %}
                 </td>
