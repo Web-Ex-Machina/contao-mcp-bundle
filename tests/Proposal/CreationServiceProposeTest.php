@@ -271,9 +271,9 @@ final class CreationServiceProposeTest extends ContaoTestCase
     }
 
     /**
-     * Besides the anchor's own check, the chained record's kind is checked against
-     * the nearest existing page (or, for a text in a proposed article, the module and
-     * element rights).
+     * Besides the anchor's own check, the chained record's kind is checked: a page
+     * against the nearest existing page, an article or a text in a proposed article
+     * by the module (and for a text the element) rights.
      */
     public function testChainedProposalChecksItsOwnKind(): void
     {
@@ -285,7 +285,7 @@ final class CreationServiceProposeTest extends ContaoTestCase
 
         $cases = [
             'You may not create a page under proposal 24.' => [['create::tl_page::Sub'], 'page', 24, ['title' => 'Sub']],
-            'You may not create an article under proposal 24.' => [['create::tl_article'], 'article', 24, ['title' => 'A']],
+            'You may not create an article under proposal 24.' => [['module::article'], 'article', 24, ['title' => 'A']],
             'You may not create a content element under proposal 25.' => [['module::article'], 'content', 25, ['text' => '<p>A</p>']],
             ' You may not create a content element under proposal 25.' => [['element::text'], 'content', 25, ['text' => '<p>A</p>']],
         ];
@@ -310,7 +310,7 @@ final class CreationServiceProposeTest extends ContaoTestCase
             'target_table' => 'tl_article',
             'target_id' => '',
             'parent_proposal' => 24]);
-        $this->readOnly = ['create::tl_article'];
+        $this->readOnly = ['module::article'];
 
         $this->expectException(ToolException::class);
         $this->expectExceptionMessage('You may not create an article under proposal 24.');

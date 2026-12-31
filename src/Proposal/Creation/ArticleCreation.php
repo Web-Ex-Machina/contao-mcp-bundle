@@ -53,6 +53,16 @@ class ArticleCreation extends AbstractCreationTarget
             : null;
     }
 
+    /**
+     * The page is not there to check, and an anchor that is a root (or a redirect)
+     * page refuses any article in Contao's own check: the article module. The full
+     * check runs at approval, against the real page.
+     */
+    public function canCreateUnderProposal(int $anchorPageId, array $fields): bool
+    {
+        return $this->permissions->canAccessModule('article');
+    }
+
     public function getRootPageId(int $parentId): int|null
     {
         return $this->rootOfPage($parentId);

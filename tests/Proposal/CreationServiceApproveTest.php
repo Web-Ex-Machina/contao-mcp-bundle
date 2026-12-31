@@ -319,6 +319,25 @@ final class CreationServiceApproveTest extends ContaoTestCase
         }
     }
 
+    /**
+     * Nothing may be claimed before everything that can throw ahead of the insert has run.
+     */
+    public function testFailureBeforeTheInsertLeavesTheProposalPending(): void
+    {
+        $proposal = $this->add(10, ['new_value' => '{"fields":{"title":"A"},"after":null}']);
+
+        try {
+            $this->service()->approve($proposal, $this->reviewer(), ['title' => 'unencodable']);
+            $this->fail('Encoding error swallowed');
+        } catch (\JsonException) {
+        }
+
+        $this->assertSame('pending', $this->stored[10]);
+        $this->assertSame('pending', $proposal->status);
+        $this->assertSame('{"fields":{"title":"A"},"after":null}', $proposal->new_value);
+        $this->assertSame([], $this->inserted);
+    }
+
     public function testFailingInsertKeepsProposalPending(): void
     {
         $proposal = $this->add(10, ['new_value' => '{"fields":{"title":"A","alias":"bad"},"after":null}']);
@@ -553,7 +572,7 @@ final class CreationServiceApproveTest extends ContaoTestCase
 
             $target
                 ->method('normalize')
-                ->willReturnCallback(static fn (array $fields): array => array_map(static fn (mixed $value): string => trim(strip_tags((string) $value, '<p>')), $fields))
+                ->willReturnCallback(static fn (array $fields): array => array_map(static fn (mixed $value): string|float => $value === 'unencodable' ? NAN : trim(strip_tags((string) $value, '<p>')), $fields))
             ;
 
             $target

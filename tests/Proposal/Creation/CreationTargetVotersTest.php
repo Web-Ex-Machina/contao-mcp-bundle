@@ -14,16 +14,23 @@ namespace WebExMachina\McpBundle\Tests\Proposal\Creation;
 
 use Contao\BackendUser;
 use Contao\CoreBundle\Cache\CacheTagManager;
+use Contao\CoreBundle\Routing\Page\PageRegistry;
 use Contao\CoreBundle\Security\ContaoCorePermissions;
 use Contao\CoreBundle\Security\Voter\DataContainer\ArticleContentVoter;
+use Contao\CoreBundle\Security\Voter\DataContainer\ContentCompositionVoter;
 use Contao\CoreBundle\Security\Voter\DataContainer\ContentElementTypeVoter;
 use Contao\CoreBundle\Security\Voter\DataContainer\DefaultDataContainerVoter;
 use Contao\CoreBundle\Security\Voter\DataContainer\PagePermissionVoter;
+use Contao\LayoutModel;
+use Contao\PageModel;
 use Contao\TestCase\ContaoTestCase;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorage;
+use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\Authorization\AccessDecisionManagerInterface;
+use Symfony\Component\Security\Core\Authorization\Voter\Vote;
+use Symfony\Component\Security\Core\Authorization\Voter\VoterInterface;
 use WebExMachina\McpBundle\Content\ContentReader;
 use WebExMachina\McpBundle\Proposal\Creation\ArticleCreation;
 use WebExMachina\McpBundle\Proposal\Creation\ContentCreation;
@@ -61,6 +68,13 @@ final class CreationTargetVotersTest extends ContaoTestCase
      */
     private array $deniedElements = [];
 
+    /**
+     * @var list<string>
+     */
+    private array $deniedModules = [];
+
+    private bool $admin = false;
+
     public function testNewPageUnderAllowedPageIsGranted(): void
     {
         $this->assertTrue($this->target(PageCreation::class)->canCreate(2, ['title' => 'A']));
@@ -97,6 +111,51 @@ final class CreationTargetVotersTest extends ContaoTestCase
     }
 
     /**
+     * A root page has no content composition: Contao's own check refuses an article
+     * under it, so a chain (page, then its article) is checked by the article module.
+     */
+    public function testArticleUnderProposedPageUnderRootNeedsTheArticleModuleOnly(): void
+    {
+        // Contao's own check does refuse an article on the root, admin or not
+        $this->assertFalse($this->target(ArticleCreation::class)->canCreate(1, ['title' => 'A']));
+
+        $this->assertTrue($this->target(ArticleCreation::class)->canCreateUnderProposal(1, ['title' => 'A']));
+
+        $this->admin = true;
+
+        $this->assertTrue($this->target(ArticleCreation::class)->canCreateUnderProposal(1, ['title' => 'A']));
+
+        $this->admin = false;
+        $this->deniedModules = ['article'];
+
+        $this->assertFalse($this->target(ArticleCreation::class)->canCreateUnderProposal(1, ['title' => 'A']));
+    }
+
+    /**
+     * The user's module rights: Contao's voter reads them off the BackendUser.
+     */
+    private function moduleVoter(): VoterInterface
+    {
+        return new readonly class($this->deniedModules) implements VoterInterface {
+            /**
+             * @param list<string> $denied
+             */
+            public function __construct(private array $denied)
+            {
+            }
+
+            public function vote(TokenInterface $token, mixed $subject, array $attributes, Vote|null $vote = null): int
+            {
+                if ($attributes !== [ContaoCorePermissions::USER_CAN_ACCESS_MODULE]) {
+                    return self::ACCESS_ABSTAIN;
+                }
+
+                return \in_array($subject, $this->denied, true) ? self::ACCESS_DENIED : self::ACCESS_GRANTED;
+            }
+        };
+    }
+
+    /**
      * @param class-string<CreationTargetInterface> $class
      */
     private function target(string $class): CreationTargetInterface
@@ -106,7 +165,8 @@ final class CreationTargetVotersTest extends ContaoTestCase
             ->method('decide')
             ->willReturnCallback(
                 fn (mixed $token, array $attributes, mixed $subject = null): bool => match ($attributes[0]) {
-                    'ROLE_ADMIN' => false,
+                    'ROLE_ADMIN' => $this->admin,
+                    ContaoCorePermissions::USER_CAN_ACCESS_MODULE => ! \in_array($subject, $this->deniedModules, true),
                     ContaoCorePermissions::USER_CAN_ACCESS_PAGE => \in_array((int) $subject, self::MOUNTED, true),
                     ContaoCorePermissions::USER_CAN_EDIT_PAGE_HIERARCHY,
                     ContaoCorePermissions::USER_CAN_EDIT_ARTICLE_HIERARCHY => (int) $subject !== 4,
@@ -145,11 +205,43 @@ final class CreationTargetVotersTest extends ContaoTestCase
         $tokenStorage = new TokenStorage();
         $tokenStorage->setToken(new UsernamePasswordToken($user, 'contao_backend', ['ROLE_USER']));
 
+        $pageRegistry = $this->createStub(PageRegistry::class);
+        $pageRegistry
+            ->method('supportsContentComposition')
+            ->willReturnCallback(static fn (PageModel $page): bool => $page->type !== 'root')
+        ;
+
+        $pageAdapter = $this->createAdapterStub(['findById']);
+        $pageAdapter
+            ->method('findById')
+            ->willReturnCallback(
+                function (int $id): PageModel|null {
+                    $type = self::PAGE_TYPES[$id] ?? null;
+
+                    return $type === null ? null : $this->createClassWithPropertiesStub(PageModel::class, ['id' => $id,
+                        'type' => $type,
+                        'layout' => 1]);
+                }
+            )
+        ;
+
+        $layoutAdapter = $this->createAdapterStub(['findById']);
+        $layoutAdapter
+            ->method('findById')
+            ->willReturn($this->createClassWithPropertiesStub(LayoutModel::class, ['modules' => serialize([['mod' => 0,
+                'col' => 'main']])]))
+        ;
+
+        $framework = $this->createContaoFrameworkStub([PageModel::class => $pageAdapter,
+            LayoutModel::class => $layoutAdapter]);
+
         $voters = [
+            new ContentCompositionVoter($framework, $pageRegistry),
             new PagePermissionVoter($this->createContaoFrameworkStub(), $decisions, $connection),
             new ArticleContentVoter($decisions, $connection),
             new ContentElementTypeVoter($decisions),
             new DefaultDataContainerVoter(),
+            $this->moduleVoter(),
         ];
 
         $fields = ['page' => ['title'],

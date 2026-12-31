@@ -193,9 +193,12 @@ class CreationService
             throw new AccessDeniedException(\sprintf('You may not create %s under %s %d.', self::withArticle($target->getType()), $target->getParentType(), $parent));
         }
 
-        $previousStatus = $this->claim($proposal);
+        // Before the claim: a failure here must not leave a row claimed without a record
         $stored = (string) $proposal->new_value;
-        $proposal->new_value = $this->encode($fields, $after);
+        $encoded = $this->encode($fields, $after);
+
+        $previousStatus = $this->claim($proposal);
+        $proposal->new_value = $encoded;
 
         try {
             // A sibling deleted since the proposal: insert last
