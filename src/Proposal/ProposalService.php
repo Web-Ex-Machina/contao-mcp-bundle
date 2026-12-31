@@ -118,21 +118,22 @@ class ProposalService
      *
      * A creation is handed to CreationService::approve() ($editedValue: the edited
      * fields; $force ignored; $withChildren approves its pending children too, each
-     * with its edited fields from $descendantFields).
+     * with its edited fields from $descendantFields; $publish inserts a new page
+     * published if the reviewer may publish it).
      *
      * @param array<string, mixed>|string|null $editedValue
      * @param array<int, array<string, mixed>> $descendantFields edited fields by proposal ID
      *
      * @throws AccessDeniedException if the reviewer may not edit the target
      */
-    public function approve(McpProposalModel $proposal, BackendUser $reviewer, array|string|null $editedValue = null, bool $force = false, bool $withChildren = false, array $descendantFields = []): ProposalStatus
+    public function approve(McpProposalModel $proposal, BackendUser $reviewer, array|string|null $editedValue = null, bool $force = false, bool $withChildren = false, array $descendantFields = [], bool $publish = false): ProposalStatus
     {
         if ($this->isCreation($proposal)) {
             if (\is_string($editedValue)) {
                 throw new \InvalidArgumentException('The edited fields of a creation must be an array.');
             }
 
-            return $this->creations->approve($proposal, $reviewer, $editedValue, $withChildren, $descendantFields);
+            return $this->creations->approve($proposal, $reviewer, $editedValue, $withChildren, $descendantFields, $publish);
         }
 
         if (\is_array($editedValue)) {
@@ -289,6 +290,47 @@ class ProposalService
         }
 
         return $result;
+    }
+
+    /**
+     * The proposals sorted so a creation comes after its parent proposal when both
+     * are in the list (stable otherwise).
+     *
+     * @param list<McpProposalModel> $proposals
+     *
+     * @return list<McpProposalModel>
+     */
+    public static function parentsFirst(array $proposals): array
+    {
+        $byId = [];
+
+        foreach ($proposals as $proposal) {
+            $byId[(int) $proposal->id] = $proposal;
+        }
+
+        $depth = static function (McpProposalModel $proposal) use ($byId): int {
+            $depth = 0;
+            $seen = [(int) $proposal->id => true];
+
+            while (isset($byId[$parent = (int) $proposal->parent_proposal]) && ! isset($seen[$parent])) {
+                $seen[$parent] = true;
+                $proposal = $byId[$parent];
+                ++$depth;
+            }
+
+            return $depth;
+        };
+
+        $depths = [];
+
+        foreach ($proposals as $proposal) {
+            $depths[(int) $proposal->id] = $depth($proposal);
+        }
+
+        // usort() is stable: same depth keeps the given order
+        usort($proposals, static fn (McpProposalModel $a, McpProposalModel $b): int => $depths[(int) $a->id] <=> $depths[(int) $b->id]);
+
+        return $proposals;
     }
 
     private function isCreation(McpProposalModel $proposal): bool

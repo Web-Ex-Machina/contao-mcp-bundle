@@ -16,7 +16,8 @@ use Contao\System;
 use WebExMachina\McpBundle\Proposal\ApplyDataContainer;
 
 /**
- * A regular page, unpublished, under a page or a root page.
+ * A regular page, unpublished unless approved with publish by a user who may
+ * publish it, under a page or a root page.
  */
 class PageCreation extends AbstractCreationTarget
 {
@@ -57,6 +58,14 @@ class PageCreation extends AbstractCreationTarget
         return ['pid' => $parentId,
             'type' => 'regular',
             'published' => 0] + $fields;
+    }
+
+    /**
+     * Published in the insert itself, if the user may edit "published" of this row.
+     */
+    protected function publishedRow(array $row): array
+    {
+        return ['published' => $this->permissions->canEdit('tl_page', $row, 'published') ? 1 : 0] + $row;
     }
 
     /**

@@ -50,6 +50,13 @@ final class CreationTargetTest extends ContaoTestCase
      */
     private array $calls = [];
 
+    /**
+     * Permissions::canEdit() calls: [table, row, field].
+     *
+     * @var list<array{0: string, 1: array<string, mixed>, 2: string}>
+     */
+    private array $editChecks = [];
+
     private Versions $versions;
 
     private CacheTagManager $tags;
@@ -74,6 +81,7 @@ final class CreationTargetTest extends ContaoTestCase
         $this->rows['tl_article'][100]['sorting'] = 128;
         $this->rows['tl_content'][1000]['sorting'] = 128;
         $this->calls = [];
+        $this->editChecks = [];
         $this->versions = $this->createStub(Versions::class);
         $this->tags = $this->createStub(CacheTagManager::class);
     }
@@ -328,6 +336,52 @@ final class CreationTargetTest extends ContaoTestCase
             'value' => 'Hi']), $this->inserted('tl_content')['headline']);
     }
 
+    public function testPublishInsertsThePagePublished(): void
+    {
+        $this->target('page')->insert(1, 10, ['title' => 'Coffrage'], 7, true);
+
+        $this->assertSame(1, $this->inserted('tl_page')['published']);
+
+        // In the insert itself, no second write
+        $this->assertSame([], array_filter($this->calls, static fn (array $call): bool => $call[0] === 'update' && isset($call[2]['published'])));
+
+        // Checked on the row about to be inserted
+        $this->assertCount(1, $this->editChecks);
+        [$table, $row, $field] = $this->editChecks[0];
+        $this->assertSame(['tl_page', 1, 'regular', 'Coffrage', 'published'], [$table, $row['pid'], $row['type'], $row['title'], $field]);
+    }
+
+    public function testPublishNeedsThePublishRight(): void
+    {
+        $this->readOnly[] = 'edit::tl_page::published';
+
+        $this->target('page')->insert(1, 10, ['title' => 'Coffrage'], 7, true);
+
+        $this->assertSame(0, $this->inserted('tl_page')['published']);
+    }
+
+    public function testWithoutPublishThePageStaysUnpublished(): void
+    {
+        $this->target('page')->insert(1, 10, ['title' => 'Coffrage'], 7);
+
+        $this->assertSame(0, $this->inserted('tl_page')['published']);
+        $this->assertSame([], $this->editChecks);
+    }
+
+    public function testArticlesAndTextsIgnorePublish(): void
+    {
+        $this->readOnly[] = 'edit::tl_article::published';
+        $this->readOnly[] = 'edit::tl_content::invisible';
+
+        $this->target('article')->insert(10, null, ['title' => 'Nouveau'], 7, true);
+        $this->assertSame(1, $this->inserted('tl_article')['published']);
+
+        $this->calls = [];
+        $this->target('content')->insert(100, null, ['text' => '<p>A</p>'], 7, true);
+        $this->assertSame(0, $this->inserted('tl_content')['invisible']);
+        $this->assertSame([], $this->editChecks);
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -364,6 +418,17 @@ final class CreationTargetTest extends ContaoTestCase
         $permissions
             ->method('canCreate')
             ->willReturnCallback(fn (string $table, array $row): bool => isset($row['pid']) && ! \in_array('create::' . $table, $this->readOnly, true))
+        ;
+
+        $permissions
+            ->method('canEdit')
+            ->willReturnCallback(
+                function (string $table, array $row, string $field): bool {
+                    $this->editChecks[] = [$table, $row, $field];
+
+                    return ! \in_array('edit::' . $table . '::' . $field, $this->readOnly, true);
+                }
+            )
         ;
 
         $page = $this->createClassWithPropertiesStub(PageModel::class, ['rootId' => 1]);
