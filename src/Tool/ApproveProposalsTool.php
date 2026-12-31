@@ -16,7 +16,6 @@ use Contao\BackendUser;
 use Contao\CoreBundle\Framework\ContaoFramework;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use WebExMachina\McpBundle\Content\ContentReader;
 use WebExMachina\McpBundle\Model\McpProposalModel;
 use WebExMachina\McpBundle\Proposal\CreationService;
@@ -118,7 +117,7 @@ class ApproveProposalsTool extends AbstractReviewTool
 
             try {
                 $status = $this->proposalService->approve($proposal, $user, null, false, $cascade, [], $publish);
-            } catch (AccessDeniedException|\InvalidArgumentException|\LogicException|\RuntimeException $e) {
+            } catch (\Exception $e) {
                 $results[] = ['id' => $id,
                     'status' => 'failed',
                     'message' => $e->getMessage()];
@@ -126,7 +125,7 @@ class ApproveProposalsTool extends AbstractReviewTool
                 continue;
             }
 
-            $results[] = $this->result($proposal, $status, $user);
+            $results[] = $this->result($proposal, $status, $user, $publish);
 
             if ($status !== ProposalStatus::Approved) {
                 continue;
@@ -141,7 +140,7 @@ class ApproveProposalsTool extends AbstractReviewTool
 
                 $reported[$descendantId] = true;
                 $descendant = $this->find($descendantId) ?? $descendant;
-                $results[] = $this->result($descendant, ProposalStatus::tryFrom((string) $descendant->status) ?? ProposalStatus::Pending, $user);
+                $results[] = $this->result($descendant, ProposalStatus::tryFrom((string) $descendant->status) ?? ProposalStatus::Pending, $user, $publish);
             }
         }
 
@@ -151,7 +150,7 @@ class ApproveProposalsTool extends AbstractReviewTool
     /**
      * @return array<string, mixed>
      */
-    private function result(McpProposalModel $proposal, ProposalStatus $status, BackendUser $user): array
+    private function result(McpProposalModel $proposal, ProposalStatus $status, BackendUser $user, bool $publish): array
     {
         $result = ['id' => (int) $proposal->id,
             'status' => $status->value];
@@ -175,6 +174,10 @@ class ApproveProposalsTool extends AbstractReviewTool
 
             if (($published = $this->creations->isPublished($proposal)) !== null) {
                 $result['published'] = $published;
+
+                if ($publish && ! $published) {
+                    $result['message'] = 'Inserted unpublished: you may not publish this page.';
+                }
             }
         }
 

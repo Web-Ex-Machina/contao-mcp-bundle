@@ -331,6 +331,52 @@ final class ApproveProposalsToolTest extends ContaoTestCase
         ]], $result);
     }
 
+    public function testPublishRequestedButInsertedUnpublishedSaysWhy(): void
+    {
+        $this->add(10, ['action' => 'create',
+            'target_type' => 'page',
+            'target_id' => '1']);
+
+        $service = $this->createMock(ProposalService::class);
+        $service
+            ->method('approve')
+            ->willReturnCallback(fn (McpProposalModel $proposal): ProposalStatus => $this->approved($proposal, 20))
+        ;
+
+        $result = $this->tool($service, $this->creations([], false))->execute(['proposals' => [10]]);
+
+        $this->assertFalse($result['results'][0]['published']);
+        $this->assertSame('Inserted unpublished: you may not publish this page.', $result['results'][0]['message']);
+    }
+
+    public function testPlainExceptionFailsOnlyItsId(): void
+    {
+        $this->add(5);
+        $this->add(6);
+
+        $service = $this->createMock(ProposalService::class);
+        $service
+            ->method('approve')
+            ->willReturnCallback(
+                function (McpProposalModel $proposal): ProposalStatus {
+                    if ((int) $proposal->id === 5) {
+                        throw new \Exception('Callback broke.');
+                    }
+
+                    return $this->approved($proposal);
+                }
+            )
+        ;
+
+        $results = $this->tool($service, $this->creations())->execute(['proposals' => [5, 6]])['results'];
+
+        $this->assertSame(['id' => 5,
+            'status' => 'failed',
+            'message' => 'Callback broke.'], $results[0]);
+        $this->assertSame(6, $results[1]['id']);
+        $this->assertSame('approved', $results[1]['status']);
+    }
+
     public function testEachApprovalIsLogged(): void
     {
         $this->add(5);

@@ -120,9 +120,9 @@ final class PermissionsTest extends TestCase
 
         $this->assertTrue($permissions->canEdit('tl_page', $row, 'published'));
         $this->assertTrue($permissions->canEdit('tl_page', $row, 'published', 1));
-        $this->assertTrue($permissions->canEdit('tl_page', $row, 'published', null));
 
-        $this->assertSame([['published' => 0], ['published' => 1], ['published' => null]], $captured);
+        // No new value: the voters check the edit right of the record
+        $this->assertSame([null, ['published' => 1]], $captured);
     }
 
     public function testModuleAndElementTypeAskContaoAttributes(): void

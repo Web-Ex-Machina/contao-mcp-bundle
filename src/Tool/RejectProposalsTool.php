@@ -71,7 +71,7 @@ class RejectProposalsTool extends AbstractReviewTool
                 // Before the rejection: afterwards they are no longer pending
                 $models = self::isCreation($proposal) ? [$proposal, ...$this->creations->descendants($id)] : [$proposal];
                 $this->proposalService->reject($proposal, $user);
-            } catch (ToolException|\LogicException|\RuntimeException $e) {
+            } catch (\Exception $e) {
                 $failed[] = ['id' => $id,
                     'message' => $e->getMessage()];
 

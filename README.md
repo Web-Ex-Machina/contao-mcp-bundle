@@ -128,7 +128,7 @@ contao_mcp:
 
 With the *Approve and publish* scope, you can say yes in the chat instead of opening the back office: the AI shows what will change, you agree, it calls `approve_proposals`.
 
-- Only **your own** pending proposals (made with your tokens), as **you**: your review right and your edit and create rights apply, exactly as with the *Approve* button. The review right is checked again at every call.
+- Only **your own** pending proposals (made with your tokens), as **you**: your review right and your edit and create rights apply, exactly as with the *Approve* button. The review right is checked again at every HTTP request, and each time the local server starts.
 - `proposals`: the IDs; `withChildren` (default true): a creation's pending children are approved with it, parents first; `publish` (default true): new pages are inserted **published** if you may publish pages, unpublished otherwise (the result says which).
 - A conflict is reported, never forced: *Apply anyway* and edited values stay in the back office. One bad ID fails alone; the others still run.
 - The result gives, per proposal, its status, the ID of the created record and the public URL of the page concerned.

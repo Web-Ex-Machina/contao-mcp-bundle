@@ -89,6 +89,30 @@ final class RejectProposalsToolTest extends ContaoTestCase
         $this->assertSame('Rejected: Wrong tone', $this->proposals[6]->reason);
     }
 
+    public function testPlainExceptionFailsOnlyItsId(): void
+    {
+        $this->add(5);
+        $this->add(6);
+
+        $service = $this->createMock(ProposalService::class);
+        $service
+            ->method('reject')
+            ->willReturnCallback(
+                static function (McpProposalModel $proposal): void {
+                    if ((int) $proposal->id === 5) {
+                        throw new \Exception('DB broke.');
+                    }
+
+                    $proposal->status = ProposalStatus::Rejected->value;
+                }
+            )
+        ;
+
+        $this->assertSame(['rejected' => [6],
+            'failed' => [['id' => 5,
+                'message' => 'DB broke.']]], $this->tool($service)->execute(['proposals' => [5, 6]]));
+    }
+
     public function testRejectCascadesAndLogs(): void
     {
         $this->add(10, ['action' => 'create',

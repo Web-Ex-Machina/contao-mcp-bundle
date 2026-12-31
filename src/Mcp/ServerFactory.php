@@ -29,7 +29,9 @@ use WebExMachina\McpBundle\Tool\McpToolInterface;
  */
 class ServerFactory
 {
-    public const INSTRUCTIONS = 'Read tools show this Contao site. Changes are proposals: a human approves them in the back office.';
+    public const INSTRUCTIONS = 'Read tools show this Contao site. Changes are proposals: a human approves them in the back office or, if the user allows it, in the chat.';
+
+    public const APPROVE_INSTRUCTIONS = "With approve_proposals and reject_proposals: list what will change and call them only after the user's explicit yes in the chat.";
 
     /**
      * @param iterable<McpToolInterface> $tools
@@ -49,7 +51,7 @@ class ServerFactory
     {
         $builder = Server::builder()
             ->setServerInfo('Contao MCP', $this->version)
-            ->setInstructions(self::INSTRUCTIONS)
+            ->setInstructions($this->tokenManager->hasScope($token, McpToolInterface::SCOPE_APPROVE) ? self::INSTRUCTIONS . ' ' . self::APPROVE_INSTRUCTIONS : self::INSTRUCTIONS)
         ;
 
         foreach ($this->tools as $tool) {

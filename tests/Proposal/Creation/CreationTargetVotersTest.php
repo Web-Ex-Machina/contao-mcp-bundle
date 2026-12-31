@@ -170,6 +170,22 @@ final class CreationTargetVotersTest extends ContaoTestCase
         $this->assertSame('New', $this->pageUpdates[0][0]['pageTitle']);
     }
 
+    /**
+     * The back office list (no value written) must not show as reviewable what the
+     * approval would refuse.
+     */
+    public function testFieldProposalIsReviewableOnlyWithTheEditPageRight(): void
+    {
+        $this->alexf = ['tl_page::pageTitle'];
+        $this->deniedEdit = [2];
+
+        $this->assertFalse($this->build(PageTarget::class)->canEdit('2', 'pageTitle'));
+
+        $this->deniedEdit = [];
+
+        $this->assertTrue($this->build(PageTarget::class)->canEdit('2', 'pageTitle'));
+    }
+
     public function testFieldProposalNeedsTheEditPageRight(): void
     {
         $this->alexf = ['tl_page::pageTitle'];

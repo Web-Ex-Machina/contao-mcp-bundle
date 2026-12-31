@@ -30,7 +30,7 @@ class ProposeChangeTool implements McpToolInterface
 
     public function getDescription(): string
     {
-        return 'Proposes a new value for one field. Nothing changes on the site: a human approves or rejects the proposal in the Contao back office. '
+        return 'Proposes a new value for one field. Nothing changes on the site: a human approves or rejects the proposal in the Contao back office (or, if the user allows it, in the chat). '
             . 'Targets and fields: page (pageTitle = SEO title, description = SEO description), article (title, teaser), '
             . 'content (headline, text as HTML, alt/imageTitle/caption only if overwriteMeta), file (title, alt, caption; needs "language", id = file UUID). '
             . "For a translation, propose on the matching item of the other language's site, or file meta in that language.";

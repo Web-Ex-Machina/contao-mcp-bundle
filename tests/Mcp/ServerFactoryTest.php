@@ -38,6 +38,17 @@ final class ServerFactoryTest extends ContaoTestCase
         $this->assertSame(['read_tool'], $names);
     }
 
+    public function testInstructionsMentionChatApprovalOnlyWithTheApproveScope(): void
+    {
+        $without = $this->rpc($this->factory()->create($this->token(['read'])), [])['init']['result']['instructions'];
+        $with = $this->rpc($this->factory()->create($this->token(['read', 'approve'])), [])['init']['result']['instructions'];
+
+        $this->assertStringContainsString('in the back office or, if the user allows it, in the chat', $without);
+        $this->assertStringNotContainsString('approve_proposals', $without);
+        $this->assertStringContainsString("only after the user's explicit yes in the chat", $with);
+        $this->assertStringStartsWith($without, $with);
+    }
+
     public function testToolAnnotationsFollowScope(): void
     {
         $responses = $this->rpc(
