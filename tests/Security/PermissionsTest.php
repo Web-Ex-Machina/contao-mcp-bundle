@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 namespace WebExMachina\McpBundle\Tests\Security;
 
+use Contao\CoreBundle\Security\ContaoCorePermissions;
 use Contao\CoreBundle\Security\DataContainer\CreateAction;
 use Contao\CoreBundle\Security\DataContainer\ReadAction;
 use PHPUnit\Framework\TestCase;
@@ -84,6 +85,27 @@ final class PermissionsTest extends TestCase
         $this->assertInstanceOf(CreateAction::class, $captured[1]);
         $this->assertSame('tl_article', $captured[1]->getDataSource());
         $this->assertSame(['pid' => 10], $captured[1]->getNew());
+    }
+
+    public function testModuleAndElementTypeAskContaoAttributes(): void
+    {
+        $voter = new class implements VoterInterface {
+            public function vote(TokenInterface $token, mixed $subject, array $attributes, Vote|null $vote = null): int
+            {
+                return match ([$attributes[0], $subject]) {
+                    [ContaoCorePermissions::USER_CAN_ACCESS_MODULE, 'article'],
+                    [ContaoCorePermissions::USER_CAN_ACCESS_ELEMENT_TYPE, 'text'] => self::ACCESS_GRANTED,
+                    default => self::ACCESS_DENIED,
+                };
+            }
+        };
+
+        $permissions = new Permissions([$voter], $this->tokenStorage());
+
+        $this->assertTrue($permissions->canAccessModule('article'));
+        $this->assertFalse($permissions->canAccessModule('news'));
+        $this->assertTrue($permissions->canAccessElementType('text'));
+        $this->assertFalse($permissions->canAccessElementType('html'));
     }
 
     private function createVoter(int $result): VoterInterface

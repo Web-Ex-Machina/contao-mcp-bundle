@@ -245,6 +245,54 @@ final class CreationServiceProposeTest extends ContaoTestCase
         $this->service()->propose($this->token(), 'article', null, 25, null, ['title' => 'A'], null);
     }
 
+    /**
+     * Besides the anchor's own check, the chained record's kind is checked against the
+     * nearest existing page (or, for a text in a proposed article, the module and
+     * element rights).
+     */
+    public function testChainedProposalChecksItsOwnKind(): void
+    {
+        $this->proposals[24] = $this->proposal(['id' => 24]);
+        $this->proposals[25] = $this->proposal(['id' => 25,
+            'target_type' => 'article',
+            'target_table' => 'tl_article',
+            'target_id' => '2']);
+
+        $cases = [
+            'You may not create a page under proposal 24.' => [['create::tl_page::Sub'], 'page', 24, ['title' => 'Sub']],
+            'You may not create an article under proposal 24.' => [['create::tl_article'], 'article', 24, ['title' => 'A']],
+            'You may not create a content element under proposal 25.' => [['module::article'], 'content', 25, ['text' => '<p>A</p>']],
+            ' You may not create a content element under proposal 25.' => [['element::text'], 'content', 25, ['text' => '<p>A</p>']],
+        ];
+
+        foreach ($cases as $message => [$denied, $type, $parentProposal, $fields]) {
+            $this->readOnly = [];
+            $this->assertSame($parentProposal, $this->service()->propose($this->token(), $type, null, $parentProposal, null, $fields, null)->parent_proposal);
+
+            $this->readOnly = $denied;
+
+            try {
+                $this->service()->propose($this->token(), $type, null, $parentProposal, null, $fields, null);
+                $this->fail('Accepted without ' . implode(', ', $denied));
+            } catch (ToolException $exception) {
+                $this->assertSame(trim($message), $exception->getMessage());
+            }
+        }
+
+        // The same checks on edit
+        $this->proposals[26] = $this->proposal(['id' => 26,
+            'target_type' => 'article',
+            'target_table' => 'tl_article',
+            'target_id' => '',
+            'parent_proposal' => 24]);
+        $this->readOnly = ['create::tl_article'];
+
+        $this->expectException(ToolException::class);
+        $this->expectExceptionMessage('You may not create an article under proposal 24.');
+
+        $this->service()->edit($this->token(), 26, ['title' => 'B'], null, null);
+    }
+
     public function testAnchorIsNullWhenChainIsBroken(): void
     {
         $orphan = $this->proposal(['id' => 26,
@@ -407,7 +455,18 @@ final class CreationServiceProposeTest extends ContaoTestCase
 
         $permissions
             ->method('canCreate')
-            ->willReturnCallback(fn (string $table, array $row): bool => isset($row['pid']) && ! \in_array('create::' . $table, $this->readOnly, true))
+            ->willReturnCallback(fn (string $table, array $row): bool => isset($row['pid'], $row['sorting'])
+                && [] === array_intersect(['create::' . $table, 'create::' . $table . '::' . ($row['title'] ?? '')], $this->readOnly))
+        ;
+
+        $permissions
+            ->method('canAccessModule')
+            ->willReturnCallback(fn (string $module): bool => ! \in_array('module::' . $module, $this->readOnly, true))
+        ;
+
+        $permissions
+            ->method('canAccessElementType')
+            ->willReturnCallback(fn (string $type): bool => ! \in_array('element::' . $type, $this->readOnly, true))
         ;
 
         $page = $this->createClassWithPropertiesStub(PageModel::class, ['rootId' => 1]);

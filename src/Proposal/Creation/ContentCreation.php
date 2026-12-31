@@ -48,6 +48,14 @@ class ContentCreation extends AbstractCreationTarget
         return $article !== null && $this->permissions->canRead('tl_article', $article) ? $article : null;
     }
 
+    /**
+     * The article is not there to check: the article module and the text element type.
+     */
+    public function canCreateUnderProposal(int $anchorPageId, array $fields): bool
+    {
+        return $this->permissions->canAccessModule('article') && $this->permissions->canAccessElementType('text');
+    }
+
     public function getRootPageId(int $parentId): int|null
     {
         $article = $this->reader->article($parentId);

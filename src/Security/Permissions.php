@@ -71,6 +71,22 @@ class Permissions
         return $this->isGranted(ContaoCorePermissions::DC_PREFIX . $table, new CreateAction($table, $row));
     }
 
+    /**
+     * Back office module, e.g. "article".
+     */
+    public function canAccessModule(string $module): bool
+    {
+        return $this->isGranted(ContaoCorePermissions::USER_CAN_ACCESS_MODULE, $module);
+    }
+
+    /**
+     * Content element type, e.g. "text".
+     */
+    public function canAccessElementType(string $type): bool
+    {
+        return $this->isGranted(ContaoCorePermissions::USER_CAN_ACCESS_ELEMENT_TYPE, $type);
+    }
+
     public function canAccessPath(string $path): bool
     {
         return $this->isGranted(ContaoCorePermissions::USER_CAN_ACCESS_PATH, $path);

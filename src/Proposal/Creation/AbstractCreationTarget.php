@@ -93,6 +93,14 @@ abstract class AbstractCreationTarget implements CreationTargetInterface
     }
 
     /**
+     * A page or an article: as if created under the anchor page.
+     */
+    public function canCreateUnderProposal(int $anchorPageId, array $fields): bool
+    {
+        return $this->canCreate($anchorPageId, $fields);
+    }
+
+    /**
      * Sorting, insert, alias, new version and cache invalidation in one transaction:
      * like a new record saved in the back office.
      */

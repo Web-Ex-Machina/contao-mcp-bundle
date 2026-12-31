@@ -365,6 +365,11 @@ class CreationService
         [$root, $rootTarget] = $this->root($parentModel) ?? throw new ToolException(\sprintf('Proposal %d is not under an existing record.', $parentProposal));
 
         $this->checkParent($rootTarget, (int) $root->target_id, $this->fields($root));
+
+        // The chain is anchored on a page: pages and articles go under pages
+        if (! $target->canCreateUnderProposal((int) $root->target_id, $fields)) {
+            throw new ToolException(\sprintf('You may not create %s under proposal %d.', self::withArticle($target->getType()), $parentProposal));
+        }
     }
 
     /**
@@ -381,6 +386,18 @@ class CreationService
         if (! $target->canCreate($parent, $fields)) {
             throw new ToolException(\sprintf('You may not create a %s under %s %d.', $target->getType(), $target->getParentType(), $parent));
         }
+    }
+
+    /**
+     * "a page", "an article", "a content element".
+     */
+    private static function withArticle(string $type): string
+    {
+        return match ($type) {
+            'article' => 'an article',
+            'content' => 'a content element',
+            default => 'a ' . $type,
+        };
     }
 
     /**
