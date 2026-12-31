@@ -92,4 +92,20 @@ final class McpBundleTest extends TestCase
         $this->assertSame(['pageTitle', 'description', 'alias'], $container->getParameter('contao_mcp.fields')['page']);
         $this->assertSame(['title', 'teaser'], $container->getParameter('contao_mcp.fields')['article']);
     }
+
+    public function testCreateFieldsDefaultsAndReplacePerType(): void
+    {
+        $container = new ContainerBuilder(new ParameterBag(['kernel.environment' => 'test',
+            'kernel.build_dir' => sys_get_temp_dir()]));
+        (new McpBundle())->getContainerExtension()?->load([['create_fields' => ['page' => ['title']]]], $container);
+
+        $this->assertSame(
+            [
+                'page' => ['title'],
+                'article' => ['title', 'teaser', 'inColumn'],
+                'content' => ['headline', 'headlineUnit', 'text'],
+            ],
+            $container->getParameter('contao_mcp.create_fields'),
+        );
+    }
 }

@@ -46,6 +46,7 @@ $GLOBALS['TL_LANG']['MCP'] = [
     'status_approved' => 'Validée',
     'status_rejected' => 'Refusée',
     'status_conflict' => 'Conflit',
+    'status_withdrawn' => 'Retirée',
     'new_token' => 'Nouveau jeton',
     'name' => 'Nom',
     'name_placeholder' => 'ex. Claude Desktop sur mon portable',

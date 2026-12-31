@@ -13,6 +13,7 @@ declare(strict_types=1);
 namespace WebExMachina\McpBundle\Security;
 
 use Contao\CoreBundle\Security\ContaoCorePermissions;
+use Contao\CoreBundle\Security\DataContainer\CreateAction;
 use Contao\CoreBundle\Security\DataContainer\ReadAction;
 use Contao\CoreBundle\Security\DataContainer\UpdateAction;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
@@ -60,6 +61,14 @@ class Permissions
     {
         return $this->isGranted(ContaoCorePermissions::USER_CAN_EDIT_FIELD_OF_TABLE, $table . '::' . $field)
             && $this->isGranted(ContaoCorePermissions::DC_PREFIX . $table, new UpdateAction($table, $row, [$field => $row[$field] ?? null]));
+    }
+
+    /**
+     * @param array<string, mixed> $row the record to create, with at least its parent
+     */
+    public function canCreate(string $table, array $row): bool
+    {
+        return $this->isGranted(ContaoCorePermissions::DC_PREFIX . $table, new CreateAction($table, $row));
     }
 
     public function canAccessPath(string $path): bool

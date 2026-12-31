@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 namespace WebExMachina\McpBundle\Tests\Security;
 
+use Contao\CoreBundle\Security\DataContainer\CreateAction;
 use Contao\CoreBundle\Security\DataContainer\ReadAction;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorage;
@@ -48,6 +49,55 @@ final class PermissionsTest extends TestCase
         $permissions = new Permissions([$this->voter(VoterInterface::ACCESS_GRANTED)], new TokenStorage());
 
         $this->assertFalse($permissions->canRead('tl_page', ['id' => 3]));
+    }
+
+    public function testCanCreateAsksCreateActionWithPriority(): void
+    {
+        $permissions = new Permissions([$this->createVoter(VoterInterface::ACCESS_DENIED), $this->createVoter(VoterInterface::ACCESS_GRANTED)], $this->tokenStorage());
+
+        $this->assertFalse($permissions->canCreate('tl_page', ['pid' => 2,
+            'type' => 'regular']));
+    }
+
+    public function testCanCreatePassesTableAndRow(): void
+    {
+        $captured = [];
+        $voter = new class($captured) implements VoterInterface {
+            /**
+             * @param array<int, mixed> $captured
+             */
+            public function __construct(private array &$captured)
+            {
+            }
+
+            public function vote(TokenInterface $token, mixed $subject, array $attributes, Vote|null $vote = null): int
+            {
+                $this->captured = [$attributes, $subject];
+
+                return self::ACCESS_GRANTED;
+            }
+        };
+
+        $this->assertTrue((new Permissions([$voter], $this->tokenStorage()))->canCreate('tl_article', ['pid' => 10]));
+
+        $this->assertSame(['contao_dc.tl_article'], $captured[0]);
+        $this->assertInstanceOf(CreateAction::class, $captured[1]);
+        $this->assertSame('tl_article', $captured[1]->getDataSource());
+        $this->assertSame(['pid' => 10], $captured[1]->getNew());
+    }
+
+    private function createVoter(int $result): VoterInterface
+    {
+        return new readonly class($result) implements VoterInterface {
+            public function __construct(private int $result)
+            {
+            }
+
+            public function vote(TokenInterface $token, mixed $subject, array $attributes, Vote|null $vote = null): int
+            {
+                return $subject instanceof CreateAction ? $this->result : self::ACCESS_ABSTAIN;
+            }
+        };
     }
 
     private function tokenStorage(): TokenStorage
