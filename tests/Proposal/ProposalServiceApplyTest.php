@@ -13,19 +13,28 @@ declare(strict_types=1);
 namespace WebExMachina\McpBundle\Tests\Proposal;
 
 use Contao\BackendUser;
+use Contao\CoreBundle\Framework\Adapter;
 use Contao\Model\Collection;
 use Contao\TestCase\ContaoTestCase;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use WebExMachina\McpBundle\Model\McpProposalModel;
+use WebExMachina\McpBundle\Model\McpTokenModel;
+use WebExMachina\McpBundle\Proposal\CreationService;
 use WebExMachina\McpBundle\Proposal\ProposalService;
 use WebExMachina\McpBundle\Proposal\ProposalStatus;
 use WebExMachina\McpBundle\Proposal\ProposalTargetInterface;
+use WebExMachina\McpBundle\Tool\ToolException;
 
 final class ProposalServiceApplyTest extends ContaoTestCase
 {
     private string $live = 'Old title';
 
     private bool $canEdit = true;
+
+    /**
+     * @var array<int, McpProposalModel>
+     */
+    private array $byId = [];
 
     /**
      * @var list<string>
@@ -38,6 +47,7 @@ final class ProposalServiceApplyTest extends ContaoTestCase
         $this->live = 'Old title';
         $this->canEdit = true;
         $this->applied = [];
+        $this->byId = [];
     }
 
     public function testApproveAppliesAndMarksApproved(): void
@@ -160,7 +170,7 @@ final class ProposalServiceApplyTest extends ContaoTestCase
             ->willReturn(true)
         ;
 
-        $service = new ProposalService([$target], $this->createContaoFrameworkStub([McpProposalModel::class => $adapter]));
+        $service = $this->build([$target], $adapter);
 
         $this->assertSame([$proposal], $service->findReviewable());
     }
@@ -191,7 +201,7 @@ final class ProposalServiceApplyTest extends ContaoTestCase
             ->willReturnCallback(static fn (string $id): bool => $id === '10')
         ;
 
-        $service = new ProposalService([$target], $this->createContaoFrameworkStub([McpProposalModel::class => $adapter]));
+        $service = $this->build([$target], $adapter);
 
         $this->assertSame([$mine], $service->findReviewableByIds([1, 2]));
     }
@@ -206,6 +216,62 @@ final class ProposalServiceApplyTest extends ContaoTestCase
         $service = $this->service(new Collection([$inSite, $otherSite], 'tl_mcp_proposal'));
 
         $this->assertSame([$inSite], $service->findReviewable(['root' => 1]));
+    }
+
+    public function testWithdrawWorksForFieldProposals(): void
+    {
+        $this->byId[1] = $this->proposal();
+        $this->byId[2] = $this->proposal(['id' => 2,
+            'status' => 'conflict']);
+
+        $this->assertSame([1], $this->service()->withdraw($this->token(), 1));
+        $this->assertSame([2], $this->service()->withdraw($this->token(), 2));
+        $this->assertSame('withdrawn', $this->byId[1]->status);
+        $this->assertSame('withdrawn', $this->byId[2]->status);
+        $this->assertSame(0, $this->byId[1]->reviewed_by);
+        $this->assertSame([], $this->applied);
+    }
+
+    public function testWithdrawRefusesReviewedOrForeign(): void
+    {
+        $cases = [
+            'Proposal 1 not found.' => ['user' => 4],
+            'Proposal 1 was already reviewed.' => ['status' => 'approved'],
+            'Proposal 1 was already withdrawn.' => ['status' => 'withdrawn'],
+        ];
+
+        foreach ($cases as $message => $properties) {
+            $this->byId[1] = $this->proposal($properties);
+
+            try {
+                $this->service()->withdraw($this->token(), 1);
+                $this->fail('Withdrawn: ' . $message);
+            } catch (ToolException $exception) {
+                $this->assertSame($message, $exception->getMessage());
+            }
+        }
+
+        $this->expectException(ToolException::class);
+        $this->expectExceptionMessage('Proposal 9 not found.');
+
+        $this->service()->withdraw($this->token(), 9);
+    }
+
+    /**
+     * @param list<ProposalTargetInterface> $targets
+     * @param Adapter<McpProposalModel>     $adapter
+     */
+    private function build(array $targets, Adapter $adapter): ProposalService
+    {
+        $framework = $this->createContaoFrameworkStub([McpProposalModel::class => $adapter]);
+
+        return new ProposalService($targets, $framework, new CreationService([], $framework));
+    }
+
+    private function token(): McpTokenModel
+    {
+        return $this->createClassWithPropertiesStub(McpTokenModel::class, ['id' => 7,
+            'pid' => 3]);
     }
 
     /**
@@ -248,10 +314,15 @@ final class ProposalServiceApplyTest extends ContaoTestCase
             )
         ;
 
-        $adapter = $this->createAdapterStub(['findBy', 'findAll']);
+        $adapter = $this->createAdapterStub(['findBy', 'findAll', 'findById']);
         $adapter
             ->method('findBy')
             ->willReturn($found)
+        ;
+
+        $adapter
+            ->method('findById')
+            ->willReturnCallback(fn (int $id): McpProposalModel|null => $this->byId[$id] ?? null)
         ;
 
         $adapter
@@ -259,7 +330,7 @@ final class ProposalServiceApplyTest extends ContaoTestCase
             ->willReturn($found)
         ;
 
-        return new ProposalService([$target], $this->createContaoFrameworkStub([McpProposalModel::class => $adapter]));
+        return $this->build([$target], $adapter);
     }
 
     /**
@@ -270,6 +341,7 @@ final class ProposalServiceApplyTest extends ContaoTestCase
         return $this->createClassWithPropertiesStub(McpProposalModel::class, [
             'id' => 1,
             'user' => 3,
+            'action' => 'update',
             'target_type' => 'page',
             'target_table' => 'tl_page',
             'target_id' => '10',

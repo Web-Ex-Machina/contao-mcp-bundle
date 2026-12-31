@@ -12,8 +12,10 @@ declare(strict_types=1);
 
 namespace WebExMachina\McpBundle\Proposal;
 
+use Contao\BackendUser;
 use Contao\CoreBundle\Framework\ContaoFramework;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use WebExMachina\McpBundle\Model\McpProposalModel;
 use WebExMachina\McpBundle\Model\McpTokenModel;
 use WebExMachina\McpBundle\Proposal\Creation\CreationTargetInterface;
@@ -139,21 +141,160 @@ class CreationService
     }
 
     /**
+     * Inserts the record for the logged in reviewer: the only place a creation is
+     * written. Returns Conflict without inserting if the parent record is gone (no
+     * force for creations). Children waiting for this proposal get the new record as
+     * their parent; with $withChildren they are approved too, depth first, and one
+     * that fails stays pending without undoing this one.
+     *
+     * @param array<string, mixed>|null $editedFields merged over the stored fields
+     *
+     * @throws AccessDeniedException if the reviewer may not create the record
+     * @throws \LogicException       if already reviewed or the parent is a proposal not approved yet
+     * @throws ToolException         if the edited fields are invalid
+     * @throws \RuntimeException     if the insert fails (nothing stays inserted)
+     */
+    public function approve(McpProposalModel $proposal, BackendUser $reviewer, array|null $editedFields = null, bool $withChildren = false): ProposalStatus
+    {
+        if ($proposal->action !== ProposalAction::Create->value) {
+            throw new \LogicException(\sprintf('Proposal %d is not a creation.', $proposal->id));
+        }
+
+        $this->assertReviewable($proposal);
+
+        $target = $this->targets[$proposal->target_type] ?? throw new \RuntimeException(\sprintf('Unknown type "%s".', $proposal->target_type));
+
+        if ((string) $proposal->target_id === '') {
+            throw new \LogicException('Approve the parent first.');
+        }
+
+        $parent = (int) $proposal->target_id;
+
+        if ($target->parentRow($parent) === null) {
+            return $this->review($proposal, $reviewer, ProposalStatus::Conflict);
+        }
+
+        $fields = $this->fields($proposal);
+        $after = $this
+            ->after($proposal)
+        ;
+
+        if ($editedFields !== null) {
+            $fields = $target->normalize($this->withoutRemoved($target, array_replace($fields, $editedFields)));
+        }
+
+        if (! $target->canCreate($parent, $fields)) {
+            throw new AccessDeniedException(\sprintf('You may not create a %s under %s %d.', $target->getType(), $target->getParentType(), $parent));
+        }
+
+        $stored = (string) $proposal->new_value;
+        $proposal->new_value = $this->encode($fields, $after);
+
+        try {
+            // A sibling deleted since the proposal: insert last
+            $proposal->created_id = $target->insert($parent, $after !== null && $target->isSibling($parent, $after) ? $after : null, $fields, (int) $reviewer->id);
+        } catch (\Throwable $exception) {
+            $proposal->new_value = $stored;
+
+            throw $exception;
+        }
+
+        $status = $this->review($proposal, $reviewer, ProposalStatus::Approved);
+
+        foreach ($this->children((int) $proposal->id) as $child) {
+            $child->target_id = (string) $proposal->created_id;
+            $child->save();
+
+            if (! $withChildren) {
+                continue;
+            }
+
+            try {
+                $this->approve($child, $reviewer, null, true);
+            } catch (AccessDeniedException|\RuntimeException|\LogicException) {
+                // Stays pending under the new record, approvable on its own
+            }
+        }
+
+        return $status;
+    }
+
+    /**
+     * Rejects the creation and every pending descendant: they could never be approved.
+     *
+     * @throws \LogicException if already reviewed
+     */
+    public function reject(McpProposalModel $proposal, BackendUser $reviewer): void
+    {
+        $this->assertReviewable($proposal);
+        $this->review($proposal, $reviewer, ProposalStatus::Rejected);
+
+        foreach ($this->descendants((int) $proposal->id) as $descendant) {
+            $this->review($descendant, $reviewer, ProposalStatus::Rejected);
+        }
+    }
+
+    /**
+     * Whether the logged in reviewer may create the record under its anchor (the
+     * parent record, or the nearest existing one for a chain of proposals).
+     */
+    public function canReview(McpProposalModel $proposal): bool
+    {
+        $root = $this->root($proposal);
+
+        return $root !== null && $root[1]->canCreate((int) $root[0]->target_id, $this->fields($root[0]));
+    }
+
+    /**
+     * Root page (site) of the anchor.
+     */
+    public function getRootPageId(McpProposalModel $proposal): int|null
+    {
+        $root = $this->root($proposal);
+
+        return $root === null ? null : $root[1]->getRootPageId((int) $root[0]->target_id);
+    }
+
+    /**
+     * Pending or conflict creations directly under the proposal, oldest first.
+     *
+     * @return list<McpProposalModel>
+     */
+    public function children(int $proposalId): array
+    {
+        $found = $this->framework->getAdapter(McpProposalModel::class)->findBy(
+            ['parent_proposal=?', 'action=?', 'status IN (?,?)'],
+            [$proposalId, ProposalAction::Create->value, ProposalStatus::Pending->value, ProposalStatus::Conflict->value],
+            ['order' => 'id'],
+        );
+
+        return $found === null ? [] : array_values(iterator_to_array($found));
+    }
+
+    /**
+     * Pending or conflict creations anywhere under the proposal, depth first.
+     *
+     * @return list<McpProposalModel>
+     */
+    public function descendants(int $proposalId): array
+    {
+        $result = [];
+        $this->collect($proposalId, [$proposalId => true], $result);
+
+        return $result;
+    }
+
+    /**
      * Nearest existing record up the parent_proposal chain, null if the chain is broken.
      *
      * @return array{type: string, id: int}|null
      */
     public function anchor(McpProposalModel $proposal): array|null
     {
-        $root = $this->rootProposal($proposal);
-        $target = $root instanceof McpProposalModel ? $this->targets[$root->target_type] ?? null : null;
+        $root = $this->root($proposal);
 
-        if (! $root instanceof McpProposalModel || ! $target instanceof CreationTargetInterface) {
-            return null;
-        }
-
-        return ['type' => $target->getParentType(),
-            'id' => (int) $root->target_id];
+        return $root === null ? null : ['type' => $root[1]->getParentType(),
+            'id' => (int) $root[0]->target_id];
     }
 
     /**
@@ -215,12 +356,7 @@ class CreationService
         }
 
         // Only the nearest existing record can be checked now; the full check runs on approval
-        $root = $this->rootProposal($parentModel);
-        $rootTarget = $root instanceof McpProposalModel ? $this->targets[$root->target_type] ?? null : null;
-
-        if (! $root instanceof McpProposalModel || ! $rootTarget instanceof CreationTargetInterface) {
-            throw new ToolException(\sprintf('Proposal %d is not under an existing record.', $parentProposal));
-        }
+        [$root, $rootTarget] = $this->root($parentModel) ?? throw new ToolException(\sprintf('Proposal %d is not under an existing record.', $parentProposal));
 
         $this->checkParent($rootTarget, (int) $root->target_id, $this->fields($root));
     }
@@ -238,6 +374,38 @@ class CreationService
 
         if (! $target->canCreate($parent, $fields)) {
             throw new ToolException(\sprintf('You may not create a %s under %s %d.', $target->getType(), $target->getParentType(), $parent));
+        }
+    }
+
+    /**
+     * The first proposal up the chain whose parent is an existing record, with its target.
+     *
+     * @return array{0: McpProposalModel, 1: CreationTargetInterface}|null
+     */
+    private function root(McpProposalModel $proposal): array|null
+    {
+        $root = $this->rootProposal($proposal);
+        $target = $root instanceof McpProposalModel ? $this->targets[$root->target_type] ?? null : null;
+
+        return $root instanceof McpProposalModel && $target instanceof CreationTargetInterface ? [$root, $target] : null;
+    }
+
+    /**
+     * @param array<int, true>       $seen   guards against a cycle of proposals
+     * @param list<McpProposalModel> $result
+     */
+    private function collect(int $proposalId, array $seen, array &$result): void
+    {
+        foreach ($this->children($proposalId) as $child) {
+            $id = (int) $child->id;
+
+            if (isset($seen[$id])) {
+                continue;
+            }
+
+            $result[] = $child;
+            $seen[$id] = true;
+            $this->collect($id, $seen, $result);
         }
     }
 
@@ -294,12 +462,37 @@ class CreationService
     private function store(McpProposalModel $proposal, array $fields, int|null $after): McpProposalModel
     {
         $proposal->tstamp = time();
-        $proposal->new_value = json_encode(['fields' => $fields,
-            'after' => $after], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        $proposal->new_value = $this->encode($fields, $after);
         $proposal->status = ProposalStatus::Pending->value;
         $proposal->save();
 
         return $proposal;
+    }
+
+    /**
+     * @param array<string, string> $fields normalized fields
+     */
+    private function encode(array $fields, int|null $after): string
+    {
+        return json_encode(['fields' => $fields,
+            'after' => $after], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    }
+
+    private function assertReviewable(McpProposalModel $proposal): void
+    {
+        if (! \in_array($proposal->status, [ProposalStatus::Pending->value, ProposalStatus::Conflict->value], true)) {
+            throw new \LogicException(\sprintf('Proposal %d was already reviewed.', $proposal->id));
+        }
+    }
+
+    private function review(McpProposalModel $proposal, BackendUser $reviewer, ProposalStatus $status): ProposalStatus
+    {
+        $proposal->status = $status->value;
+        $proposal->reviewed_by = (int) $reviewer->id;
+        $proposal->reviewed_at = time();
+        $proposal->save();
+
+        return $status;
     }
 
     /**

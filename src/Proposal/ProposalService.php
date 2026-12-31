@@ -34,6 +34,7 @@ class ProposalService
         #[AutowireIterator('contao_mcp.proposal_target')]
         iterable $targets,
         private readonly ContaoFramework $framework,
+        private readonly CreationService $creations,
     ) {
         foreach ($targets as $target) {
             $this->targets[$target->getType()] = $target;
@@ -86,13 +87,15 @@ class ProposalService
             throw new ToolException('The proposed value is the current value.');
         }
 
-        // A new proposal replaces the same user's pending one; proposals of other users stay
+        // A new proposal replaces the same user's pending one; proposals of other users
+        // and creations stay
         $proposal = $this->framework->getAdapter(McpProposalModel::class)->findOneBy(
-            ['user=?', 'target_type=?', 'target_id=?', 'field=?', 'language=?', 'status=?'],
-            [(int) $token->pid, $type, $id, $field, $language, ProposalStatus::Pending->value],
+            ['user=?', 'action=?', 'target_type=?', 'target_id=?', 'field=?', 'language=?', 'status=?'],
+            [(int) $token->pid, ProposalAction::Update->value, $type, $id, $field, $language, ProposalStatus::Pending->value],
         ) ?? $this->framework->createInstance(McpProposalModel::class);
 
         $proposal->tstamp = time();
+        $proposal->action = ProposalAction::Update->value;
         $proposal->token = (int) $token->id;
         $proposal->user = (int) $token->pid;
         $proposal->target_type = $type;
@@ -113,10 +116,27 @@ class ProposalService
      * Applies a proposal for the logged in reviewer. Returns Conflict without writing
      * if the live value changed since the proposal was made, unless $force is set.
      *
+     * A creation is handed to CreationService::approve() ($editedValue: the edited
+     * fields; $force ignored; $withChildren approves its pending children too).
+     *
+     * @param array<string, mixed>|string|null $editedValue
+     *
      * @throws AccessDeniedException if the reviewer may not edit the target
      */
-    public function approve(McpProposalModel $proposal, BackendUser $reviewer, string|null $editedValue = null, bool $force = false): ProposalStatus
+    public function approve(McpProposalModel $proposal, BackendUser $reviewer, array|string|null $editedValue = null, bool $force = false, bool $withChildren = false): ProposalStatus
     {
+        if ($this->isCreation($proposal)) {
+            if (\is_string($editedValue)) {
+                throw new \InvalidArgumentException('The edited fields of a creation must be an array.');
+            }
+
+            return $this->creations->approve($proposal, $reviewer, $editedValue, $withChildren);
+        }
+
+        if (\is_array($editedValue)) {
+            throw new \InvalidArgumentException('The edited value of a field proposal must be a string.');
+        }
+
         $this->assertReviewable($proposal);
 
         $target = $this->targets[$proposal->target_type] ?? throw new \RuntimeException(\sprintf('Unknown target "%s".', $proposal->target_type));
@@ -144,10 +164,54 @@ class ProposalService
         return $this->review($proposal, $reviewer, ProposalStatus::Approved);
     }
 
+    /**
+     * Rejecting a creation rejects its pending descendants too.
+     */
     public function reject(McpProposalModel $proposal, BackendUser $reviewer): void
     {
+        if ($this->isCreation($proposal)) {
+            $this->creations->reject($proposal, $reviewer);
+
+            return;
+        }
+
         $this->assertReviewable($proposal);
         $this->review($proposal, $reviewer, ProposalStatus::Rejected);
+    }
+
+    /**
+     * Withdraws one of the token user's pending or conflict proposals, field or
+     * creation; a creation takes its pending descendants along. Returns every
+     * withdrawn ID.
+     *
+     * @return list<int>
+     *
+     * @throws ToolException
+     */
+    public function withdraw(McpTokenModel $token, int $proposalId): array
+    {
+        $proposal = $this->framework->getAdapter(McpProposalModel::class)->findById($proposalId);
+
+        if (! $proposal instanceof McpProposalModel || (int) $proposal->user !== (int) $token->pid) {
+            throw new ToolException(\sprintf('Proposal %d not found.', $proposalId));
+        }
+
+        if ($proposal->status === ProposalStatus::Withdrawn->value) {
+            throw new ToolException(\sprintf('Proposal %d was already withdrawn.', $proposalId));
+        }
+
+        if (! \in_array($proposal->status, [ProposalStatus::Pending->value, ProposalStatus::Conflict->value], true)) {
+            throw new ToolException(\sprintf('Proposal %d was already reviewed.', $proposalId));
+        }
+
+        $withdrawn = $this->isCreation($proposal) ? [$proposal, ...$this->creations->descendants((int) $proposal->id)] : [$proposal];
+
+        foreach ($withdrawn as $model) {
+            $model->status = ProposalStatus::Withdrawn->value;
+            $model->save();
+        }
+
+        return array_map(static fn (McpProposalModel $model): int => (int) $model->id, $withdrawn);
     }
 
     /**
@@ -181,13 +245,11 @@ class ProposalService
         $result = [];
 
         foreach ($found ?? [] as $proposal) {
-            $target = $this->targets[$proposal->target_type] ?? null;
-
-            if (! $target || ! $target->canEdit((string) $proposal->target_id, (string) $proposal->field)) {
+            if (! $this->canReview($proposal)) {
                 continue;
             }
 
-            if (! empty($filters['root']) && $target->getRootPageId((string) $proposal->target_id) !== (int) $filters['root']) {
+            if (! empty($filters['root']) && $this->getRootPageId($proposal) !== (int) $filters['root']) {
                 continue;
             }
 
@@ -213,14 +275,40 @@ class ProposalService
         $result = [];
 
         foreach ($this->framework->getAdapter(McpProposalModel::class)->findMultipleByIds($ids) ?? [] as $proposal) {
-            $target = $this->targets[$proposal->target_type] ?? null;
-
-            if ($target && $target->canEdit((string) $proposal->target_id, (string) $proposal->field)) {
+            if ($this->canReview($proposal)) {
                 $result[] = $proposal;
             }
         }
 
         return $result;
+    }
+
+    private function isCreation(McpProposalModel $proposal): bool
+    {
+        return $proposal->action === ProposalAction::Create->value;
+    }
+
+    /**
+     * Whether the logged in reviewer could apply the proposal.
+     */
+    private function canReview(McpProposalModel $proposal): bool
+    {
+        if ($this->isCreation($proposal)) {
+            return $this->creations->canReview($proposal);
+        }
+
+        $target = $this->targets[$proposal->target_type] ?? null;
+
+        return $target instanceof ProposalTargetInterface && $target->canEdit((string) $proposal->target_id, (string) $proposal->field);
+    }
+
+    private function getRootPageId(McpProposalModel $proposal): int|null
+    {
+        if ($this->isCreation($proposal)) {
+            return $this->creations->getRootPageId($proposal);
+        }
+
+        return ($this->targets[$proposal->target_type] ?? null)?->getRootPageId((string) $proposal->target_id);
     }
 
     private function assertReviewable(McpProposalModel $proposal): void
