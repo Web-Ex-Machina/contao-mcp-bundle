@@ -14,6 +14,7 @@ namespace WebExMachina\McpBundle\Proposal;
 
 use Contao\BackendUser;
 use Contao\CoreBundle\Framework\ContaoFramework;
+use Doctrine\DBAL\Connection;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use WebExMachina\McpBundle\Model\McpProposalModel;
@@ -39,6 +40,7 @@ class CreationService
         #[AutowireIterator('contao_mcp.creation_target')]
         iterable $targets,
         private readonly ContaoFramework $framework,
+        private readonly Connection $connection,
     ) {
         foreach ($targets as $target) {
             $this->targets[$target->getType()] = $target;
@@ -188,6 +190,7 @@ class CreationService
             throw new AccessDeniedException(\sprintf('You may not create a %s under %s %d.', $target->getType(), $target->getParentType(), $parent));
         }
 
+        $previousStatus = $this->claim($proposal);
         $stored = (string) $proposal->new_value;
         $proposal->new_value = $this->encode($fields, $after);
 
@@ -196,6 +199,7 @@ class CreationService
             $proposal->created_id = $target->insert($parent, $after !== null && $target->isSibling($parent, $after) ? $after : null, $fields, (int) $reviewer->id);
         } catch (\Throwable $exception) {
             $proposal->new_value = $stored;
+            $this->connection->executeStatement('UPDATE tl_mcp_proposal SET status = ? WHERE id = ?', [$previousStatus, (int) $proposal->id]);
 
             // A save_callback or the database may throw anything: callers get a RuntimeException
             throw $exception instanceof \RuntimeException ? $exception : new \RuntimeException($exception->getMessage(), 0, $exception);
@@ -499,6 +503,27 @@ class CreationService
     {
         return json_encode(['fields' => $fields,
             'after' => $after], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    }
+
+    /**
+     * Marks the proposal approved in the database before the insert, if no one
+     * reviewed it meanwhile (a double submit, another reviewer). Returns the status
+     * to put back if the insert fails.
+     *
+     * @throws \LogicException if already reviewed
+     */
+    private function claim(McpProposalModel $proposal): string
+    {
+        $claimed = $this->connection->executeStatement(
+            'UPDATE tl_mcp_proposal SET status = ? WHERE id = ? AND status IN (?, ?)',
+            [ProposalStatus::Approved->value, (int) $proposal->id, ProposalStatus::Pending->value, ProposalStatus::Conflict->value],
+        );
+
+        if ($claimed !== 1) {
+            throw new \LogicException(\sprintf('Proposal %d was already reviewed.', $proposal->id));
+        }
+
+        return (string) $proposal->status;
     }
 
     private function assertReviewable(McpProposalModel $proposal): void

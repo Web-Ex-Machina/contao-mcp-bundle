@@ -16,6 +16,7 @@ use Contao\BackendUser;
 use Contao\CoreBundle\Framework\ContaoFramework;
 use Contao\Model\Collection;
 use Contao\TestCase\ContaoTestCase;
+use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\MockObject\Stub;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use WebExMachina\McpBundle\Model\McpProposalModel;
@@ -63,6 +64,13 @@ final class CreationServiceApproveTest extends ContaoTestCase
 
     private int $nextId = 500;
 
+    /**
+     * Status of each proposal in the database, by ID.
+     *
+     * @var array<int, string>
+     */
+    private array $stored = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -79,6 +87,7 @@ final class CreationServiceApproveTest extends ContaoTestCase
         $this->denied = [];
         $this->saved = [];
         $this->nextId = 500;
+        $this->stored = [];
     }
 
     public function testApproveInsertsUnderParentAndStoresCreatedId(): void
@@ -323,6 +332,49 @@ final class CreationServiceApproveTest extends ContaoTestCase
         $this->assertSame(0, $proposal->created_id);
         $this->assertSame('{"fields":{"title":"A","alias":"bad"},"after":null}', $proposal->new_value);
         $this->assertSame([], $this->saved);
+        $this->assertSame('pending', $this->stored[10]);
+    }
+
+    /**
+     * Two reviewers (or a double submit) with the same pending row in memory: only
+     * the first one inserts.
+     */
+    public function testRowReviewedMeanwhileIsNotInsertedTwice(): void
+    {
+        $first = $this->add(10);
+        $this->service()->approve($first, $this->reviewer());
+
+        $second = $this->add(10);
+        $this->assertSame('pending', $second->status);
+
+        try {
+            $this->service()->approve($second, $this->reviewer());
+            $this->fail('Approved twice');
+        } catch (\LogicException $exception) {
+            $this->assertSame('Proposal 10 was already reviewed.', $exception->getMessage());
+        }
+
+        $this->assertCount(1, $this->inserted);
+        $this->assertSame(0, $second->created_id);
+        $this->assertSame('approved', $this->stored[10]);
+    }
+
+    public function testFailingInsertPutsThePreviousStatusBack(): void
+    {
+        $proposal = $this->add(10, ['status' => 'conflict',
+            'new_value' => '{"fields":{"title":"A","alias":"bad"},"after":null}']);
+
+        try {
+            $this->service()->approve($proposal, $this->reviewer());
+            $this->fail('Insert error swallowed');
+        } catch (\RuntimeException) {
+        }
+
+        $this->assertSame('conflict', $this->stored[10]);
+
+        // Approvable again once fixed
+        $this->service()->approve($proposal, $this->reviewer(), ['alias' => 'good']);
+        $this->assertSame('approved', $this->stored[10]);
     }
 
     public function testReviewedCreationCannotBeApprovedAgain(): void
@@ -459,11 +511,14 @@ final class CreationServiceApproveTest extends ContaoTestCase
             ->willReturnCallback(
                 function () use ($proposal): Stub {
                     $this->saved[] = $proposal;
+                    $this->stored[(int) $proposal->id] = (string) $proposal->status;
 
                     return $proposal;
                 }
             )
         ;
+
+        $this->stored[$id] ??= (string) $proposal->status;
 
         return $this->proposals[$id] = $proposal;
     }
@@ -542,7 +597,37 @@ final class CreationServiceApproveTest extends ContaoTestCase
             $targets[] = $target;
         }
 
-        return new CreationService($targets, $this->framework());
+        return new CreationService($targets, $this->framework(), $this->connection());
+    }
+
+    /**
+     * Runs the status updates on $this->stored.
+     */
+    private function connection(): Connection
+    {
+        $connection = $this->createStub(Connection::class);
+        $connection
+            ->method('executeStatement')
+            ->willReturnCallback(
+                function (string $sql, array $params): int {
+                    if (str_contains($sql, 'status IN')) {
+                        [$status, $id] = $params;
+
+                        if (! \in_array($this->stored[$id] ?? null, \array_slice($params, 2), true)) {
+                            return 0;
+                        }
+                    } else {
+                        [$status, $id] = $params;
+                    }
+
+                    $this->stored[$id] = $status;
+
+                    return 1;
+                }
+            )
+        ;
+
+        return $connection;
     }
 
     private function proposalService(): ProposalService

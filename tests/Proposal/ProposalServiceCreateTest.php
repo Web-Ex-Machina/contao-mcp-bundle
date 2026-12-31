@@ -13,6 +13,7 @@ declare(strict_types=1);
 namespace WebExMachina\McpBundle\Tests\Proposal;
 
 use Contao\TestCase\ContaoTestCase;
+use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\MockObject\Stub;
 use WebExMachina\McpBundle\Model\McpProposalModel;
 use WebExMachina\McpBundle\Model\McpTokenModel;
@@ -273,7 +274,7 @@ final class ProposalServiceCreateTest extends ContaoTestCase
 
         $framework = $this->createContaoFrameworkStub([McpProposalModel::class => $adapter], [McpProposalModel::class => $new]);
 
-        return new ProposalService(array_values($this->targets()), $framework, new CreationService([], $framework));
+        return new ProposalService(array_values($this->targets()), $framework, new CreationService([], $framework, $this->createStub(Connection::class)));
     }
 
     private function token(): McpTokenModel

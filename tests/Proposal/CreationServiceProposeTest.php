@@ -546,7 +546,7 @@ final class CreationServiceProposeTest extends ContaoTestCase
 
         $framework = $this->createContaoFrameworkStub([McpProposalModel::class => $adapter], [McpProposalModel::class => $new]);
 
-        return new CreationService($targets, $framework);
+        return new CreationService($targets, $framework, $connection);
     }
 
     private function token(): McpTokenModel

@@ -16,6 +16,7 @@ use Contao\BackendUser;
 use Contao\CoreBundle\Framework\Adapter;
 use Contao\Model\Collection;
 use Contao\TestCase\ContaoTestCase;
+use Doctrine\DBAL\Connection;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use WebExMachina\McpBundle\Model\McpProposalModel;
 use WebExMachina\McpBundle\Model\McpTokenModel;
@@ -278,7 +279,7 @@ final class ProposalServiceApplyTest extends ContaoTestCase
     {
         $framework = $this->createContaoFrameworkStub([McpProposalModel::class => $adapter]);
 
-        return new ProposalService($targets, $framework, new CreationService([], $framework));
+        return new ProposalService($targets, $framework, new CreationService([], $framework, $this->createStub(Connection::class)));
     }
 
     private function token(): McpTokenModel
