@@ -18,4 +18,5 @@ enum ProposalStatus: string
     case Approved = 'approved';
     case Rejected = 'rejected';
     case Conflict = 'conflict';
+    case Withdrawn = 'withdrawn';
 }

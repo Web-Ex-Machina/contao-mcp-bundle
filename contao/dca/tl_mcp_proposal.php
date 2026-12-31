@@ -26,6 +26,7 @@ $GLOBALS['TL_DCA']['tl_mcp_proposal'] = [
                 'user' => 'index',
                 'status' => 'index',
                 'target_type,target_id' => 'index',
+                'parent_proposal' => 'index',
             ],
         ],
     ],
@@ -118,6 +119,27 @@ $GLOBALS['TL_DCA']['tl_mcp_proposal'] = [
                 'type' => 'string',
                 'length' => 16,
                 'default' => 'pending',
+            ],
+        ],
+        'action' => [
+            'sql' => [
+                'type' => 'string',
+                'length' => 8,
+                'default' => 'update',
+            ],
+        ],
+        'parent_proposal' => [
+            'sql' => [
+                'type' => 'integer',
+                'unsigned' => true,
+                'default' => 0,
+            ],
+        ],
+        'created_id' => [
+            'sql' => [
+                'type' => 'integer',
+                'unsigned' => true,
+                'default' => 0,
             ],
         ],
         'reviewed_by' => [

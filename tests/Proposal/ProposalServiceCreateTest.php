@@ -13,9 +13,11 @@ declare(strict_types=1);
 namespace WebExMachina\McpBundle\Tests\Proposal;
 
 use Contao\TestCase\ContaoTestCase;
+use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\MockObject\Stub;
 use WebExMachina\McpBundle\Model\McpProposalModel;
 use WebExMachina\McpBundle\Model\McpTokenModel;
+use WebExMachina\McpBundle\Proposal\CreationService;
 use WebExMachina\McpBundle\Proposal\ProposalService;
 use WebExMachina\McpBundle\Proposal\ProposalStatus;
 use WebExMachina\McpBundle\Tool\ToolException;
@@ -130,7 +132,8 @@ final class ProposalServiceCreateTest extends ContaoTestCase
         )->propose($this->token(), 'page', '10', 'pageTitle', null, 'New', null);
 
         $this->assertContains('user=?', $columns);
-        $this->assertSame([3, 'page', '10', 'pageTitle', '', 'pending'], $values);
+        $this->assertContains('action=?', $columns);
+        $this->assertSame([3, 'update', 'page', '10', 'pageTitle', '', 'pending'], $values);
     }
 
     public function testTextIsSanitized(): void
@@ -226,6 +229,29 @@ final class ProposalServiceCreateTest extends ContaoTestCase
         $this->assertSame('A cat', $proposal->new_value);
     }
 
+    public function testFieldProposalDoesNotReplacePendingCreation(): void
+    {
+        $creation = $this->createClassWithPropertiesStub(McpProposalModel::class, ['id' => 30,
+            'user' => 3,
+            'action' => 'create',
+            'target_type' => 'page',
+            'target_id' => '10',
+            'field' => '',
+            'language' => '',
+            'new_value' => '{"fields":{"title":"A"},"after":null}',
+            'status' => ProposalStatus::Pending->value]);
+
+        $service = $this->service(
+            static fn (array $columns, array $values): McpProposalModel|null => \in_array('action=?', $columns, true) && \in_array('update', $values, true) ? null : $creation,
+        );
+        $proposal = $service->propose($this->token(), 'page', '10', 'pageTitle', null, 'New title', null);
+
+        $this->assertNotSame($creation, $proposal);
+        $this->assertSame('update', $proposal->action);
+        $this->assertSame('create', $creation->action);
+        $this->assertSame('{"fields":{"title":"A"},"after":null}', $creation->new_value);
+    }
+
     private function service(\Closure|null $findOneBy = null): ProposalService
     {
         $adapter = $this->createAdapterStub(['findOneBy']);
@@ -248,7 +274,7 @@ final class ProposalServiceCreateTest extends ContaoTestCase
 
         $framework = $this->createContaoFrameworkStub([McpProposalModel::class => $adapter], [McpProposalModel::class => $new]);
 
-        return new ProposalService(array_values($this->targets()), $framework);
+        return new ProposalService(array_values($this->targets()), $framework, new CreationService([], $framework, $this->createStub(Connection::class)));
     }
 
     private function token(): McpTokenModel

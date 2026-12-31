@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## Unreleased
+
+### Added
+- `propose_create`: the AI proposes new pages, articles and text elements under an existing parent or under another pending proposal; the record is inserted only when a reviewer approves. Fields configurable with `contao_mcp.create_fields`.
+- `withdraw_proposal`: the AI withdraws its own pending proposals (a creation takes its pending children along).
+- `list_proposals` shows `action`, `parentProposal`, `createdId` and the `withdrawn` status.
+
 ## [1.0.0] - 2026-12-29
 
 ### Added

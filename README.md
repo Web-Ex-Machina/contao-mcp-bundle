@@ -76,6 +76,8 @@ claude mcp add --transport http contao https://www.example.com/mcp --header "Aut
 | `list_files` | read | Files and their meta data per language; `missingAlt` finds images without alt text |
 | `list_proposals` | read | Your proposals and their status |
 | `propose_change` | propose | Proposes a new value for one field |
+| `propose_create` | propose | Proposes a new page, article or text element under a parent (or changes your pending one) |
+| `withdraw_proposal` | propose | Withdraws one of your pending proposals (only when you ask) |
 
 Fields that can be proposed:
 
@@ -94,7 +96,22 @@ Change the list in `config/config.yaml` (a type given here replaces its default 
 contao_mcp:
     fields:
         page: [pageTitle, description, alias]
+    create_fields:
+        page: [title, alias, pageTitle]
 ```
+
+`create_fields` is the same for new records (see below).
+
+## Creating pages and content
+
+`propose_create` proposes a new `page`, `article` or `content` (text element). Nothing is inserted until a reviewer approves it.
+
+- `parent`: ID of an existing parent (a page for `page` and `article`, an article for `content`); `after`: sibling to insert after, default last.
+- `parentProposal`: ID of your own pending creation, to propose a whole tree (page, its articles, their texts) before anything exists.
+- `fields` (defaults): `page` = `title`, `alias`, `pageTitle`, `description`; `article` = `title`, `teaser`, `inColumn`; `content` = `text` (HTML), `headline`, `headlineUnit` (h1 to h6).
+- New pages are created **unpublished**; articles and texts are published. The rights are those of the back office: the AI's user must be allowed to create the record when proposing (under a proposed parent, a page is checked against the nearest existing page, an article against the article module, and a text against the article module and the text element), the reviewer when approving.
+- The reviewer can **Approve with children**: the proposal and everything placed under it are inserted, parents first. Rejecting or withdrawing a creation does the same to its pending children.
+- The AI changes (`propose_create` with `proposal`) or withdraws (`withdraw_proposal`) its own pending proposals only when the user asks.
 
 ## Review
 

@@ -32,7 +32,7 @@ class ListProposalsTool implements McpToolInterface
 
     public function getDescription(): string
     {
-        return 'Lists the proposals made with this account and their review status (pending, approved, rejected, conflict).';
+        return 'Lists the proposals made with this account and their review status (pending, approved, rejected, conflict, withdrawn). Creation proposals have action "create", the proposal they are placed under (parentProposal) and, once approved, the ID of the created record (createdId).';
     }
 
     public function getInputSchema(): array
@@ -70,6 +70,9 @@ class ListProposalsTool implements McpToolInterface
             'limit' => 200]) ?? [] as $proposal) {
             $proposals[] = [
                 'id' => (int) $proposal->id,
+                'action' => (string) $proposal->action,
+                'parentProposal' => (int) $proposal->parent_proposal,
+                'createdId' => (int) $proposal->created_id,
                 'target' => (string) $proposal->target_type,
                 'targetId' => (string) $proposal->target_id,
                 'field' => (string) $proposal->field,

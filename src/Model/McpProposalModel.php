@@ -30,6 +30,9 @@ use Contao\Model;
  * @property string      $status
  * @property int         $reviewed_by
  * @property int         $reviewed_at
+ * @property string      $action
+ * @property int         $parent_proposal
+ * @property int         $created_id
  */
 class McpProposalModel extends Model
 {

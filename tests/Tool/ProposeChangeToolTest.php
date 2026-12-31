@@ -80,6 +80,9 @@ final class ProposeChangeToolTest extends ContaoTestCase
             'new_value' => 'New',
             'reason' => null,
             'status' => 'pending',
+            'action' => 'create',
+            'parent_proposal' => 0,
+            'created_id' => 0,
             'tstamp' => 1767000000]);
 
         $adapter = $this->createAdapterMock(['findBy']);
@@ -95,6 +98,38 @@ final class ProposeChangeToolTest extends ContaoTestCase
 
         $this->assertSame(42, $result['proposals'][0]['id']);
         $this->assertSame('pageTitle', $result['proposals'][0]['field']);
+    }
+
+    public function testListShowsCreationColumns(): void
+    {
+        $proposal = $this->createClassWithPropertiesStub(McpProposalModel::class, ['id' => 43,
+            'action' => 'create',
+            'target_type' => 'article',
+            'target_id' => '',
+            'field' => '',
+            'language' => '',
+            'old_value' => '',
+            'new_value' => '{}',
+            'reason' => null,
+            'status' => 'approved',
+            'parent_proposal' => 42,
+            'created_id' => 77,
+            'tstamp' => 1767000000]);
+
+        $adapter = $this->createAdapterMock(['findBy']);
+        $adapter
+            ->expects($this->once())
+            ->method('findBy')
+            ->willReturn(new Collection([$proposal], 'tl_mcp_proposal'))
+        ;
+
+        $tool = new ListProposalsTool($this->createContaoFrameworkStub([McpProposalModel::class => $adapter]), $this->context($this->token()));
+        $item = $tool->execute([])['proposals'][0];
+
+        $this->assertSame('create', $item['action']);
+        $this->assertSame(42, $item['parentProposal']);
+        $this->assertSame(77, $item['createdId']);
+        $this->assertContains('withdrawn', $tool->getInputSchema()['properties']['status']['enum']);
     }
 
     private function token(): McpTokenModel

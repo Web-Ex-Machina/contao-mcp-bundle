@@ -31,6 +31,16 @@ class McpBundle extends AbstractBundle
         'file' => ['title', 'alt', 'caption'],
     ];
 
+    /**
+     * Fields the AI may set on a proposed new record, per target type. Extend
+     * with contao_mcp.create_fields.
+     */
+    public const DEFAULT_CREATE_FIELDS = [
+        'page' => ['title', 'alias', 'pageTitle', 'description'],
+        'article' => ['title', 'teaser', 'inColumn'],
+        'content' => ['headline', 'headlineUnit', 'text'],
+    ];
+
     protected string $extensionAlias = 'contao_mcp';
 
     public function configure(DefinitionConfigurator $definition): void
@@ -39,6 +49,11 @@ class McpBundle extends AbstractBundle
             ->children()
             ->arrayNode('fields')
             ->info('Fields the AI may propose changes for, per target type. A type given here replaces its default list.')
+            ->useAttributeAsKey('type')
+            ->arrayPrototype()->scalarPrototype()->end()->end()
+            ->end()
+            ->arrayNode('create_fields')
+            ->info('Fields the AI may set on a proposed new record, per target type. A type given here replaces its default list.')
             ->useAttributeAsKey('type')
             ->arrayPrototype()->scalarPrototype()->end()->end()
             ->end()
@@ -72,6 +87,7 @@ class McpBundle extends AbstractBundle
     {
         $containerConfigurator->import('../config/services.yaml');
         $containerConfigurator->parameters()->set('contao_mcp.fields', array_replace(self::DEFAULT_FIELDS, $config['fields'] ?? []));
+        $containerConfigurator->parameters()->set('contao_mcp.create_fields', array_replace(self::DEFAULT_CREATE_FIELDS, $config['create_fields'] ?? []));
         $containerConfigurator->parameters()->set('contao_mcp.version', InstalledVersions::getPrettyVersion('webexmachina/contao-mcp-bundle') ?? 'dev');
     }
 }
