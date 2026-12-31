@@ -116,6 +116,21 @@ abstract class AbstractTarget implements ProposalTargetInterface
     }
 
     /**
+     * Plain text stored like the back office does: entities decoded first (so
+     * "&lt;b&gt;" cannot turn into a tag after strip_tags), tags removed, then
+     * encoded with the field's input encoding mode.
+     */
+    public static function plainText(ContaoFramework $framework, string $table, string $field, string $value): string
+    {
+        $text = trim(strip_tags(html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+
+        $framework->createInstance(DcaLoader::class, [$table])->load();
+        $decodeEntities = (bool) ($GLOBALS['TL_DCA'][$table]['fields'][$field]['eval']['decodeEntities'] ?? false);
+
+        return $framework->getAdapter(Input::class)->encodeInput($text, $decodeEntities ? InputEncodingMode::encodeLessThanSign : InputEncodingMode::encodeAll, false);
+    }
+
+    /**
      * @return array<string, mixed>|null
      */
     abstract protected function row(string $id): array|null;
@@ -145,19 +160,8 @@ abstract class AbstractTarget implements ProposalTargetInterface
         return $page instanceof PageModel ? (int) $page->rootId : null;
     }
 
-    /**
-     * Plain text stored like the back office does: entities decoded first (so
-     * "&lt;b&gt;" cannot turn into a tag after strip_tags), tags removed, then
-     * encoded with the field's input encoding mode.
-     */
     protected function plain(string $value, string $field): string
     {
-        $text = trim(strip_tags(html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
-        $table = $this->getTable();
-
-        $this->framework->createInstance(DcaLoader::class, [$table])->load();
-        $decodeEntities = (bool) ($GLOBALS['TL_DCA'][$table]['fields'][$field]['eval']['decodeEntities'] ?? false);
-
-        return $this->framework->getAdapter(Input::class)->encodeInput($text, $decodeEntities ? InputEncodingMode::encodeLessThanSign : InputEncodingMode::encodeAll, false);
+        return self::plainText($this->framework, $this->getTable(), $field, $value);
     }
 }

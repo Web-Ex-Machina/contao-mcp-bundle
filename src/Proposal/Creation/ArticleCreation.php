@@ -1,0 +1,67 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * MCP Bundle for Contao Open Source CMS
+ * @author     Web Ex Machina
+ *
+ * @see        https://github.com/Web-Ex-Machina/contao-mcp-bundle/
+ * @license    https://www.apache.org/licenses/LICENSE-2.0 Apache 2.0
+ */
+
+namespace WebExMachina\McpBundle\Proposal\Creation;
+
+/**
+ * A published article in a regular page (not a root page), authored by the reviewer.
+ */
+class ArticleCreation extends AbstractCreationTarget
+{
+    public function getType(): string
+    {
+        return 'article';
+    }
+
+    public function getTable(): string
+    {
+        return 'tl_article';
+    }
+
+    public function getParentType(): string
+    {
+        return 'page';
+    }
+
+    public function getRequiredFields(): array
+    {
+        return ['title'];
+    }
+
+    public function parentRow(int $parentId): array|null
+    {
+        $page = $this->reader->page($parentId);
+
+        return $page !== null && ($page['type'] ?? '') !== 'root' && $this->permissions->canRead('tl_page', $page) ? $page : null;
+    }
+
+    public function getRootPageId(int $parentId): int|null
+    {
+        return $this->rootOfPage($parentId);
+    }
+
+    protected function normalizeValue(string $field, string $value): string
+    {
+        return $field === 'teaser' ? $this->cleanHtml($value) : $this->plain($value, $field);
+    }
+
+    protected function newRow(int $parentId, array $fields): array
+    {
+        return ['pid' => $parentId,
+            'published' => '1'] + $fields + ['inColumn' => 'main'];
+    }
+
+    protected function insertedRow(int $parentId, array $fields, int $authorId): array
+    {
+        return ['author' => $authorId] + $this->newRow($parentId, $fields);
+    }
+}

@@ -50,7 +50,8 @@ trait ProposalTestTrait
 
     private function seed(): void
     {
-        include_once __DIR__ . '/../../vendor/contao/core-bundle/contao/config/default.php';
+        // ContaoTestCase::tearDown() unsets TL_CONFIG, so load it again for each test
+        include __DIR__ . '/../../vendor/contao/core-bundle/contao/config/default.php';
 
         $this->rows = [
             'tl_page' => [10 => ['id' => 10,
