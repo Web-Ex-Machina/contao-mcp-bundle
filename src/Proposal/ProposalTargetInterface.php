@@ -50,7 +50,11 @@ interface ProposalTargetInterface
      */
     public function readValue(string $id, string $field, string $language): string|null;
 
-    public function canEdit(string $id, string $field): bool;
+    /**
+     * Whether the logged in user may edit the field; with $value (normalized),
+     * whether they may change it to that value.
+     */
+    public function canEdit(string $id, string $field, string|null $value = null): bool;
 
     /**
      * Turns the value sent by the AI into the value to store (cleaned, serialized…).

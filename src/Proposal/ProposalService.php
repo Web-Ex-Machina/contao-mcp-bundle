@@ -77,11 +77,12 @@ class ProposalService
         $id = $target->canonicalId($id) ?? throw new ToolException(\sprintf('%s not found or not accessible.', ucfirst($type)));
         $old = (string) $target->readValue($id, $field, $language);
 
-        if (! $target->canEdit($id, $field)) {
+        $new = $target->normalize($id, $field, $value);
+
+        // With the value: Contao's voters check the edit rights only for a change
+        if (! $target->canEdit($id, $field, $new)) {
             throw new ToolException(\sprintf('You may not change "%s" of %s %s.', $field, $type, $id));
         }
-
-        $new = $target->normalize($id, $field, $value);
 
         if ($new === $old) {
             throw new ToolException('The proposed value is the current value.');
@@ -147,7 +148,10 @@ class ProposalService
         $field = (string) $proposal->field;
         $language = (string) $proposal->language;
 
-        if (! $target->canEdit($id, $field)) {
+        $new = $editedValue === null ? (string) $proposal->new_value : $target->normalize($id, $field, $editedValue);
+
+        // With the value written: Contao's voters check the edit rights only for a change
+        if (! $target->canEdit($id, $field, $new)) {
             throw new AccessDeniedException(\sprintf('You may not change "%s" of %s %s.', $field, $proposal->target_type, $id));
         }
 
@@ -158,11 +162,8 @@ class ProposalService
             return $this->review($proposal, $reviewer, ProposalStatus::Conflict);
         }
 
-        if ($editedValue !== null) {
-            $proposal->new_value = $target->normalize($id, $field, $editedValue);
-        }
-
-        $target->apply($id, $field, $language, (string) $proposal->new_value);
+        $proposal->new_value = $new;
+        $target->apply($id, $field, $language, $new);
 
         return $this->review($proposal, $reviewer, ProposalStatus::Approved);
     }

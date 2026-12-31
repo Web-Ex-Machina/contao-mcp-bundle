@@ -68,11 +68,15 @@ abstract class AbstractTarget implements ProposalTargetInterface
         return $row === null ? null : (string) ($row[$field] ?? '');
     }
 
-    public function canEdit(string $id, string $field): bool
+    public function canEdit(string $id, string $field, string|null $value = null): bool
     {
         $row = $this->row($id);
 
-        return $row !== null && $this->permissions->canEdit($this->getTable(), $row, $field);
+        if ($row === null) {
+            return false;
+        }
+
+        return $value === null ? $this->permissions->canEdit($this->getTable(), $row, $field) : $this->permissions->canEdit($this->getTable(), $row, $field, $value);
     }
 
     public function normalize(string $id, string $field, string $value): string

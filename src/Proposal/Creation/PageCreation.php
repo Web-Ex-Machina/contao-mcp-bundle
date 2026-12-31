@@ -80,7 +80,7 @@ class PageCreation extends AbstractCreationTarget
 
         $values = ['alias' => $alias];
 
-        if ($publish && $this->permissions->canEdit('tl_page', $row, 'published')) {
+        if ($publish && $this->permissions->canEdit('tl_page', $row, 'published', 1)) {
             $values['published'] = 1;
         }
 

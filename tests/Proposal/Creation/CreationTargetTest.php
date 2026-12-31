@@ -51,9 +51,9 @@ final class CreationTargetTest extends ContaoTestCase
     private array $calls = [];
 
     /**
-     * Permissions::canEdit() calls: [table, row, field].
+     * Permissions::canEdit() calls: [table, row, field, new value if given].
      *
-     * @var list<array{0: string, 1: array<string, mixed>, 2: string}>
+     * @var list<array<int, mixed>>
      */
     private array $editChecks = [];
 
@@ -350,8 +350,8 @@ final class CreationTargetTest extends ContaoTestCase
         $this->assertContains(['commit'], $this->calls);
 
         $this->assertCount(1, $this->editChecks);
-        [$table, $row, $field] = $this->editChecks[0];
-        $this->assertSame(['tl_page', self::NEW_ID, 1, 'regular', 'Coffrage', 'published'], [$table, $row['id'], $row['pid'], $row['type'], $row['title'], $field]);
+        [$table, $row, $field, $newValue] = $this->editChecks[0];
+        $this->assertSame(['tl_page', self::NEW_ID, 1, 'regular', 'Coffrage', 'published', 1], [$table, $row['id'], $row['pid'], $row['type'], $row['title'], $field, $newValue]);
     }
 
     public function testPublishNeedsThePublishRight(): void
@@ -441,8 +441,8 @@ final class CreationTargetTest extends ContaoTestCase
         $permissions
             ->method('canEdit')
             ->willReturnCallback(
-                function (string $table, array $row, string $field): bool {
-                    $this->editChecks[] = [$table, $row, $field];
+                function (string $table, array $row, string $field, mixed ...$newValue): bool {
+                    $this->editChecks[] = [$table, $row, $field, ...$newValue];
 
                     return ! \in_array('edit::' . $table . '::' . $field, $this->readOnly, true);
                 }

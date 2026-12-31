@@ -13,6 +13,7 @@ declare(strict_types=1);
 namespace WebExMachina\McpBundle\Tests\Proposal\Creation;
 
 use Contao\BackendUser;
+use Contao\Config;
 use Contao\CoreBundle\Cache\CacheTagManager;
 use Contao\CoreBundle\Framework\Adapter;
 use Contao\CoreBundle\Routing\Page\PageRegistry;
@@ -24,6 +25,7 @@ use Contao\CoreBundle\Security\Voter\DataContainer\ContentElementTypeVoter;
 use Contao\CoreBundle\Security\Voter\DataContainer\DefaultDataContainerVoter;
 use Contao\CoreBundle\Security\Voter\DataContainer\PagePermissionVoter;
 use Contao\DcaLoader;
+use Contao\Input;
 use Contao\LayoutModel;
 use Contao\PageModel;
 use Contao\System;
@@ -36,12 +38,20 @@ use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\Authorization\AccessDecisionManagerInterface;
 use Symfony\Component\Security\Core\Authorization\Voter\Vote;
 use Symfony\Component\Security\Core\Authorization\Voter\VoterInterface;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use WebExMachina\McpBundle\Content\ContentReader;
+use WebExMachina\McpBundle\Model\McpProposalModel;
+use WebExMachina\McpBundle\Model\McpTokenModel;
 use WebExMachina\McpBundle\Proposal\Creation\ArticleCreation;
 use WebExMachina\McpBundle\Proposal\Creation\ContentCreation;
 use WebExMachina\McpBundle\Proposal\Creation\CreationTargetInterface;
 use WebExMachina\McpBundle\Proposal\Creation\PageCreation;
+use WebExMachina\McpBundle\Proposal\CreationService;
+use WebExMachina\McpBundle\Proposal\ProposalService;
+use WebExMachina\McpBundle\Proposal\ProposalStatus;
+use WebExMachina\McpBundle\Proposal\Target\PageTarget;
 use WebExMachina\McpBundle\Security\Permissions;
+use WebExMachina\McpBundle\Tool\ToolException;
 
 /**
  * The creation targets against Contao's own voters, for a user who is not an admin: a
@@ -85,6 +95,13 @@ final class CreationTargetVotersTest extends ContaoTestCase
     private bool $admin = false;
 
     /**
+     * Pages the user may not edit (chmod).
+     *
+     * @var list<int>
+     */
+    private array $deniedEdit = [];
+
+    /**
      * The user's allowed fields (tl_user.alexf).
      *
      * @var list<string>
@@ -118,6 +135,52 @@ final class CreationTargetVotersTest extends ContaoTestCase
         $this->target(PageCreation::class)->insert(2, null, ['title' => 'A'], 5, true);
 
         $this->assertSame([[['alias' => ''], ['id' => self::NEW_PAGE]]], $this->pageUpdates);
+    }
+
+    /**
+     * The field right alone is not enough: Contao's page voter checks the edit right
+     * (chmod) of the new page, since the value changes.
+     */
+    public function testPublishDeniedWithoutTheEditPageRight(): void
+    {
+        $this->alexf = ['tl_page::title', 'tl_page::published'];
+        $this->deniedEdit = [self::NEW_PAGE];
+
+        $this->target(PageCreation::class)->insert(2, null, ['title' => 'A'], 5, true);
+
+        $this->assertSame([[['alias' => ''], ['id' => self::NEW_PAGE]]], $this->pageUpdates);
+    }
+
+    public function testFieldProposalApproveNeedsTheEditPageRight(): void
+    {
+        $this->alexf = ['tl_page::pageTitle'];
+        $this->deniedEdit = [2];
+
+        try {
+            $this->proposalService()->approve($this->fieldProposal(), $this->createClassWithPropertiesStub(BackendUser::class, ['id' => 5]));
+            $this->fail('The approval should be refused.');
+        } catch (AccessDeniedException) {
+        }
+
+        $this->assertSame([], $this->pageUpdates);
+
+        // Granted with the edit right
+        $this->deniedEdit = [];
+        $this->assertSame(ProposalStatus::Approved, $this->proposalService()->approve($this->fieldProposal(), $this->createClassWithPropertiesStub(BackendUser::class, ['id' => 5])));
+        $this->assertSame('New', $this->pageUpdates[0][0]['pageTitle']);
+    }
+
+    public function testFieldProposalNeedsTheEditPageRight(): void
+    {
+        $this->alexf = ['tl_page::pageTitle'];
+        $this->deniedEdit = [2];
+        $token = $this->createClassWithPropertiesStub(McpTokenModel::class, ['id' => 7,
+            'pid' => 3]);
+
+        $this->expectException(ToolException::class);
+        $this->expectExceptionMessage('You may not change "pageTitle" of page 2.');
+
+        $this->proposalService()->propose($token, 'page', '2', 'pageTitle', null, 'New', null);
     }
 
     public function testNewPageUnderAllowedPageIsGranted(): void
@@ -200,10 +263,46 @@ final class CreationTargetVotersTest extends ContaoTestCase
         };
     }
 
+    private function proposalService(): ProposalService
+    {
+        $framework = $this->createContaoFrameworkStub();
+
+        return new ProposalService([$this->build(PageTarget::class)], $framework, new CreationService([], $framework, $this->createStub(Connection::class)));
+    }
+
+    private function fieldProposal(): McpProposalModel
+    {
+        return $this->createClassWithPropertiesStub(McpProposalModel::class, ['id' => 1,
+            'user' => 3,
+            'action' => 'update',
+            'target_type' => 'page',
+            'target_table' => 'tl_page',
+            'target_id' => '2',
+            'field' => 'pageTitle',
+            'language' => '',
+            'old_value' => 'Old',
+            'new_value' => 'New',
+            'status' => 'pending']);
+    }
+
     /**
      * @param class-string<CreationTargetInterface> $class
      */
     private function target(string $class): CreationTargetInterface
+    {
+        return $this->build($class);
+    }
+
+    /**
+     * A creation or a field proposal target, with Contao's own voters.
+     *
+     * @template T of object
+     *
+     * @param class-string<T> $class
+     *
+     * @return T
+     */
+    private function build(string $class): object
     {
         $decisions = $this->createStub(AccessDecisionManagerInterface::class);
         $decisions
@@ -216,6 +315,7 @@ final class CreationTargetVotersTest extends ContaoTestCase
                     ContaoCorePermissions::USER_CAN_EDIT_PAGE_HIERARCHY,
                     ContaoCorePermissions::USER_CAN_EDIT_ARTICLE_HIERARCHY => (int) $subject !== 4,
                     ContaoCorePermissions::USER_CAN_ACCESS_ELEMENT_TYPE => ! \in_array($subject, $this->deniedElements, true),
+                    ContaoCorePermissions::USER_CAN_EDIT_PAGE => ! \in_array((int) $subject, $this->deniedEdit, true),
                     default => true,
                 }
             )
@@ -310,16 +410,28 @@ final class CreationTargetVotersTest extends ContaoTestCase
             new BackendAccessVoter($this->createContaoFrameworkStub()),
         ];
 
-        $fields = ['page' => ['title'],
+        $fields = ['page' => ['title', 'pageTitle'],
             'article' => ['title'],
             'content' => ['text']];
 
         $targetFramework = $this->createContaoFrameworkStub(
-            [System::class => new Adapter(System::class)],
+            [System::class => new Adapter(System::class),
+                Input::class => new Adapter(Input::class),
+                Config::class => new Adapter(Config::class)],
             [DcaLoader::class => $this->createStub(DcaLoader::class),
                 Versions::class => $this->createStub(Versions::class)],
         );
 
-        return new $class($this->createStub(ContentReader::class), new Permissions($voters, $tokenStorage), $targetFramework, $connection, $this->createStub(CacheTagManager::class), $fields);
+        // The existing pages, for a field proposal
+        $reader = $this->createStub(ContentReader::class);
+        $reader
+            ->method('page')
+            ->willReturnCallback(static fn (int $id): array|null => isset(self::PAGE_TYPES[$id]) ? ['id' => $id,
+                'pid' => $id === 1 ? 0 : 1,
+                'type' => self::PAGE_TYPES[$id],
+                'pageTitle' => 'Old'] : null)
+        ;
+
+        return new $class($reader, new Permissions($voters, $tokenStorage), $targetFramework, $connection, $this->createStub(CacheTagManager::class), $fields);
     }
 }
