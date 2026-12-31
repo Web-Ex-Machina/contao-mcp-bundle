@@ -83,9 +83,13 @@ abstract class AbstractCreationTarget implements CreationTargetInterface
         return \in_array($siblingId, array_column($this->siblings($parentId), 'id'), false);
     }
 
+    /**
+     * The row carries a sorting, as DC_Table's does: Contao's PagePermissionVoter
+     * takes a CreateAction without one for a copy and checks other rights.
+     */
     public function canCreate(int $parentId, array $fields): bool
     {
-        return $this->permissions->canCreate($this->getTable(), $this->newRow($parentId, $fields));
+        return $this->permissions->canCreate($this->getTable(), ['sorting' => $this->lastSorting($parentId)] + $this->newRow($parentId, $fields));
     }
 
     /**
@@ -211,6 +215,22 @@ abstract class AbstractCreationTarget implements CreationTargetInterface
     }
 
     /**
+     * Sorting of a record added last, without writing anything.
+     */
+    private function lastSorting(int $parentId): int
+    {
+        return self::nextSorting(array_map(static fn (array $sibling): int => (int) $sibling['sorting'], $this->siblings($parentId)));
+    }
+
+    /**
+     * @param list<int> $sortings
+     */
+    private static function nextSorting(array $sortings): int
+    {
+        return ($sortings === [] ? 0 : max($sortings)) + self::SORTING_STEP;
+    }
+
+    /**
      * Halfway between the sibling and the next one; siblings renumbered first when
      * there is no gap. Last when there is no such sibling.
      */
@@ -221,7 +241,7 @@ abstract class AbstractCreationTarget implements CreationTargetInterface
         $position = $after === null ? false : array_search($after, array_map(static fn (array $sibling): int => (int) $sibling['id'], $siblings), true);
 
         if ($position === false || ! isset($sortings[$position + 1])) {
-            return ($sortings === [] ? 0 : max($sortings)) + self::SORTING_STEP;
+            return self::nextSorting($sortings);
         }
 
         if ($sortings[$position + 1] - $sortings[$position] > 1) {
