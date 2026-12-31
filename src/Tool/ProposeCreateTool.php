@@ -84,6 +84,11 @@ class ProposeCreateTool implements McpToolInterface
     {
         $fields = $arguments['fields'] ?? null;
 
+        // The MCP SDK decodes nested JSON objects as \stdClass
+        if ($fields instanceof \stdClass) {
+            $fields = (array) $fields;
+        }
+
         if (! \is_array($fields) || $fields === [] || array_is_list($fields)) {
             throw new ToolException('Argument "fields" must be an object with at least one field.');
         }

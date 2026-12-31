@@ -59,6 +59,24 @@ final class ProposeCreateToolTest extends ContaoTestCase
             'parentProposal' => null], $result);
     }
 
+    /**
+     * The MCP SDK decodes nested JSON objects as \stdClass.
+     */
+    public function testFieldsSentAsJsonObjectAreAccepted(): void
+    {
+        $service = $this->createMock(CreationService::class);
+        $service
+            ->expects($this->once())
+            ->method('propose')
+            ->with($this->anything(), 'page', 1, null, null, ['title' => 'Coffrage'], null)
+            ->willReturn($this->proposal(['target_id' => '1']))
+        ;
+
+        $this->tool($service)->execute(['target' => 'page',
+            'parent' => 1,
+            'fields' => (object) ['title' => 'Coffrage']]);
+    }
+
     public function testProposeCreateUnderProposal(): void
     {
         $service = $this->createMock(CreationService::class);
