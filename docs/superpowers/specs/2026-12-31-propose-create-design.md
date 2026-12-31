@@ -25,13 +25,17 @@ inserted under that parent. The bundle's rule stays: the AI never writes content
 5. Review screen: creation proposals are shown with their fields, grouped under their parent
    proposal. Approving a parent can approve its pending children with it ("Approve with children").
 6. `list_proposals` shows creation proposals, and once approved, the ID of the created record.
+7. When the user asks, the AI can **edit** its own pending creation proposal (fields, position,
+   reason) and **withdraw** any of its own pending proposals.
 
 ## Non-goals
 
 - No other page types (forward, redirect, root…) and no other element types (images, galleries,
   modules…) yet. The target list is open for later, like the field targets.
 - No moving, copying or deleting records.
-- The AI cannot change or withdraw a pending creation proposal. The reviewer edits or rejects it.
+- The AI cannot edit or withdraw a proposal that was already reviewed (approved or rejected), nor
+  another user's proposals. It cannot move a pending creation to another parent: it withdraws it and
+  proposes again.
 - No preview of a proposed page in the front end.
 - No automatic article when a page is created (Contao only does it in a back office session). The
   AI proposes the article explicitly.
@@ -103,6 +107,26 @@ Checks at proposal time (errors go back to the AI as `ToolException`):
   (the nearest existing record), and again on approval;
 - `after` is a sibling under `parent`.
 
+### Editing a pending creation
+
+`propose_create` also takes `proposal`: the ID of one of the user's own **pending** creation
+proposals. Instead of a new proposal, it updates that one: the given `fields` are merged into the
+stored ones (a field sent as `""` is removed, a required one cannot be), and `after` and `reason`
+replace the stored ones when given. `target`, `parent` and `parentProposal` must not be sent with
+`proposal` (moving = withdraw and propose again). The same checks as a new proposal run again. The
+tool description says to use it only when the user asks for a change.
+
+(Field proposals already work this way: a new proposal on the same field replaces the user's
+pending one.)
+
+### Tool: `withdraw_proposal` (scope: propose)
+
+Arguments: `proposal` (ID), `reason` (optional). Withdraws one of the user's own proposals that is
+**pending** or in **conflict**, field or creation. Withdrawing a creation also withdraws its pending
+children, and the result lists every withdrawn ID. New status `withdrawn`: kept in the history,
+shown greyed on the review screen and in the status filter, never applied. The tool description says
+to use it only when the user asks. A reviewed proposal cannot be withdrawn (error).
+
 ### Storage
 
 `tl_mcp_proposal` gets:
@@ -145,7 +169,8 @@ JSON of the normalized fields plus `after` when given.
 
 ### `list_proposals`
 
-Each item gains `action`, `parentProposal` and, when approved, `createdId`. For creations
+Each item gains `action`, `parentProposal` and, when approved, `createdId`. The `status` filter
+accepts `withdrawn`. For creations
 `newValue` is the JSON of the fields.
 
 ## Left to the builder
