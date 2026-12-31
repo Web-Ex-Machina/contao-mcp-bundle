@@ -305,9 +305,11 @@ final class CreationServiceApproveTest extends ContaoTestCase
     public function testReviewerWithoutCreateRightIsRefused(): void
     {
         $this->denied = [1];
-        $proposal = $this->add(10);
+        $proposal = $this->add(10, ['target_type' => 'article',
+            'target_table' => 'tl_article']);
 
         $this->expectException(AccessDeniedException::class);
+        $this->expectExceptionMessage('You may not create an article under page 1.');
 
         try {
             $this->service()->approve($proposal, $this->reviewer());

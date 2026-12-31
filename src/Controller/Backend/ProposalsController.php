@@ -148,7 +148,7 @@ class ProposalsController extends AbstractMcpController
                     $message->addError($this->trans('parent_gone', (int) $proposal->id));
                 } else {
                     $approved[] = (int) $proposal->id;
-                    $message->addConfirmation($this->trans('created', (int) $proposal->id, (string) $proposal->target_type, (int) $proposal->created_id));
+                    $message->addConfirmation($this->trans('created_' . $proposal->target_type, (int) $proposal->id, (int) $proposal->created_id));
                 }
             } catch (AccessDeniedException|\InvalidArgumentException|\LogicException|\RuntimeException $e) {
                 $message->addError($this->trans('failed', (int) $proposal->id, $e->getMessage()));
@@ -230,13 +230,13 @@ class ProposalsController extends AbstractMcpController
     }
 
     /**
-     * Title of the parent page or article, or "#ID" for a parent proposal or a parent
-     * that no longer exists.
+     * Title of the parent page or article, "proposal #ID" for a parent proposal, or
+     * "#ID" for a parent that no longer exists.
      */
     private function parentLabel(McpProposalModel $proposal): string
     {
         if (! self::parentExists($proposal)) {
-            return '#' . (int) $proposal->parent_proposal;
+            return $this->trans('parent_proposal', (int) $proposal->parent_proposal);
         }
 
         $id = (int) $proposal->target_id;

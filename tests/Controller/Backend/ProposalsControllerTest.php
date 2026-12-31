@@ -280,7 +280,7 @@ final class ProposalsControllerTest extends ContaoTestCase
         $this->assertSame(['title' => 'Say "hi"',
             'pageTitle' => 'About'], $rows[1]['fields']);
         $this->assertSame(['text' => '<p>Hello</p>'], $rows[3]['fields']);
-        $this->assertSame(['Home', '#1', '#2'], [$rows[1]['parentLabel'], $rows[2]['parentLabel'], $rows[3]['parentLabel']]);
+        $this->assertSame(['Home', 'proposal #1', 'proposal #2'], [$rows[1]['parentLabel'], $rows[2]['parentLabel'], $rows[3]['parentLabel']]);
         $this->assertSame([true, true, false, false], array_column($rows, 'canApprove'));
 
         $html = $this->html();
@@ -289,7 +289,7 @@ final class ProposalsControllerTest extends ContaoTestCase
         $this->assertStringContainsString('name="fields[3][text]"', $html);
         $this->assertStringContainsString('New page', $html);
         $this->assertStringContainsString('under Home', $html);
-        $this->assertStringContainsString('under #1', $html);
+        $this->assertStringContainsString('under proposal #1', $html);
         $this->assertStringContainsString('value="approve_tree|1"', $html);
         $this->assertStringNotContainsString('value="approve|2"', $html);
         $this->assertStringContainsString('value="reject|2"', $html);
@@ -310,10 +310,53 @@ final class ProposalsControllerTest extends ContaoTestCase
 
         $this->assertSame(42, $this->rendered['proposals'][0]['createdId']);
 
+        // A parent record that no longer exists keeps its ID
+        $this->assertSame('#5', $this->rendered['proposals'][0]['parentLabel']);
+
         $html = $this->html();
 
         $this->assertStringContainsString('do=article&amp;table=tl_content&amp;act=edit&amp;id=42', $html);
         $this->assertStringNotContainsString('<textarea', $html);
+    }
+
+    public function testCreatedMessageNamesTheTypeInTheBackOfficeLanguage(): void
+    {
+        $cases = [
+            'en' => ['page' => 'Proposal 1 applied: new page 42.',
+                'article' => 'Proposal 1 applied: new article 42.',
+                'content' => 'Proposal 1 applied: new text 42.'],
+            'fr' => ['page' => 'Proposition 1 appliquée : nouvelle page n°42.',
+                'article' => 'Proposition 1 appliquée : nouvel article n°42.',
+                'content' => 'Proposition 1 appliquée : nouveau texte n°42.'],
+        ];
+
+        foreach ($cases as $language => $messages) {
+            include __DIR__ . '/../../../contao/languages/' . $language . '/mcp.php';
+
+            foreach ($messages as $type => $expected) {
+                $service = $this->createStub(ProposalService::class);
+                $service
+                    ->method('findReviewableByIds')
+                    ->willReturn([$this->creation(1, $type, '10', createdId: 42)])
+                ;
+
+                $service
+                    ->method('approve')
+                    ->willReturn(ProposalStatus::Approved)
+                ;
+
+                $message = $this->messageMock();
+                $message
+                    ->expects($this->once())
+                    ->method('addConfirmation')
+                    ->with($expected)
+                ;
+
+                $this->controller($service, $this->user(mcp: ['review']), message: $message)($this->post(['row_action' => 'approve|1']));
+            }
+        }
+
+        $this->assertSame('la proposition n°12', \sprintf($GLOBALS['TL_LANG']['MCP']['parent_proposal'], 12));
     }
 
     public function testApproveTreeApprovesChildren(): void

@@ -117,9 +117,12 @@ class CreationService
             throw new ToolException(\sprintf('Proposal %d is not a creation.', $proposalId));
         }
 
-        if ($proposal->status !== ProposalStatus::Pending->value) {
-            throw new ToolException(\sprintf('Proposal %d was already reviewed.', $proposalId));
-        }
+        match ($proposal->status) {
+            ProposalStatus::Pending->value => null,
+            ProposalStatus::Withdrawn->value => throw new ToolException(\sprintf('Proposal %d was withdrawn.', $proposalId)),
+            ProposalStatus::Conflict->value => throw new ToolException(\sprintf('Proposal %d is in conflict and cannot be edited.', $proposalId)),
+            default => throw new ToolException(\sprintf('Proposal %d was already reviewed.', $proposalId)),
+        };
 
         $target = $this->targets[$proposal->target_type] ?? throw new ToolException(\sprintf('Proposal %d is not a creation.', $proposalId));
         $after ??= $this
@@ -187,7 +190,7 @@ class CreationService
         }
 
         if (! $target->canCreate($parent, $fields)) {
-            throw new AccessDeniedException(\sprintf('You may not create a %s under %s %d.', $target->getType(), $target->getParentType(), $parent));
+            throw new AccessDeniedException(\sprintf('You may not create %s under %s %d.', self::withArticle($target->getType()), $target->getParentType(), $parent));
         }
 
         $previousStatus = $this->claim($proposal);
@@ -362,7 +365,7 @@ class CreationService
         }
 
         if ($parentModel->target_type !== $target->getParentType()) {
-            throw new ToolException(\sprintf('Proposal %d creates a %s; a %s goes under a %s.', $parentProposal, $parentModel->target_type, $target->getType(), $target->getParentType()));
+            throw new ToolException(\sprintf('Proposal %d creates %s; %s goes under %s.', $parentProposal, self::withArticle((string) $parentModel->target_type), self::withArticle($target->getType()), self::withArticle($target->getParentType())));
         }
 
         // Only the nearest existing record can be checked now; the full check runs on approval

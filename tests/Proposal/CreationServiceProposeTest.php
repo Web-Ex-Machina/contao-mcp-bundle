@@ -232,6 +232,13 @@ final class CreationServiceProposeTest extends ContaoTestCase
             }
         }
 
+        try {
+            $this->service()->propose($this->token(), 'content', null, 24, null, ['text' => '<p>A</p>'], null);
+            $this->fail('Text under a page proposal accepted');
+        } catch (ToolException $exception) {
+            $this->assertSame('Proposal 24 creates a page; a content element goes under an article.', $exception->getMessage());
+        }
+
         $proposal = $this->service()->propose($this->token(), 'article', null, 24, null, ['title' => 'A'], null);
 
         $this->assertSame('article', $proposal->target_type);
@@ -393,6 +400,8 @@ final class CreationServiceProposeTest extends ContaoTestCase
         $cases = [
             'Proposal 5 not found.' => ['user' => 4],
             'Proposal 5 was already reviewed.' => ['status' => ProposalStatus::Approved->value],
+            'Proposal 5 was withdrawn.' => ['status' => ProposalStatus::Withdrawn->value],
+            'Proposal 5 is in conflict and cannot be edited.' => ['status' => ProposalStatus::Conflict->value],
             'Proposal 5 is not a creation.' => ['action' => 'update',
                 'field' => 'pageTitle'],
         ];
