@@ -380,11 +380,11 @@ class CreationService
     private function checkParent(CreationTargetInterface $target, int $parent, array $fields): void
     {
         if ($target->parentRow($parent) === null) {
-            throw new ToolException(\sprintf('%s %d not found or not accessible.', ucfirst($target->getParentType()), $parent));
+            throw new ToolException($target->wrongParentKind($parent) ?? \sprintf('%s %d not found or not accessible.', ucfirst($target->getParentType()), $parent));
         }
 
         if (! $target->canCreate($parent, $fields)) {
-            throw new ToolException(\sprintf('You may not create a %s under %s %d.', $target->getType(), $target->getParentType(), $parent));
+            throw new ToolException(\sprintf('You may not create %s under %s %d.', self::withArticle($target->getType()), $target->getParentType(), $parent));
         }
     }
 

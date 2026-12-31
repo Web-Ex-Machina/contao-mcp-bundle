@@ -44,6 +44,15 @@ class ArticleCreation extends AbstractCreationTarget
         return $page !== null && ($page['type'] ?? '') !== 'root' && $this->permissions->canRead('tl_page', $page) ? $page : null;
     }
 
+    public function wrongParentKind(int $parentId): string|null
+    {
+        $page = $this->reader->page($parentId);
+
+        return $page !== null && ($page['type'] ?? '') === 'root' && $this->permissions->canRead('tl_page', $page)
+            ? \sprintf('Page %d is a root page: an article goes on a regular page.', $parentId)
+            : null;
+    }
+
     public function getRootPageId(int $parentId): int|null
     {
         return $this->rootOfPage($parentId);

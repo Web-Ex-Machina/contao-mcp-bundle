@@ -64,6 +64,12 @@ interface CreationTargetInterface
     public function parentRow(int $parentId): array|null;
 
     /**
+     * Why an existing, readable parent cannot take this kind of record (e.g. an
+     * article on a root page), null if it can or is missing or unreadable.
+     */
+    public function wrongParentKind(int $parentId): string|null;
+
+    /**
      * Whether the record is a direct child of the parent, of this kind.
      */
     public function isSibling(int $parentId, int $siblingId): bool;

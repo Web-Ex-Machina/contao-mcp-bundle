@@ -78,6 +78,11 @@ abstract class AbstractCreationTarget implements CreationTargetInterface
         return $normalized;
     }
 
+    public function wrongParentKind(int $parentId): string|null
+    {
+        return null;
+    }
+
     public function isSibling(int $parentId, int $siblingId): bool
     {
         return \in_array($siblingId, array_column($this->siblings($parentId), 'id'), false);

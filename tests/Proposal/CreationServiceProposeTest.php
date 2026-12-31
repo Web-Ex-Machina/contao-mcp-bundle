@@ -144,8 +144,26 @@ final class CreationServiceProposeTest extends ContaoTestCase
             $this->assertSame('Page 999 not found or not accessible.', $exception->getMessage());
         }
 
+        try {
+            $this->service()->propose($this->token(), 'content', 999, null, null, ['text' => '<p>A</p>'], null);
+            $this->fail('Missing article accepted');
+        } catch (ToolException $exception) {
+            $this->assertSame('Article 999 not found or not accessible.', $exception->getMessage());
+        }
+
         // An article cannot go directly under a root page
         $this->expectException(ToolException::class);
+        $this->expectExceptionMessage('Page 1 is a root page: an article goes on a regular page.');
+
+        $this->service()->propose($this->token(), 'article', 1, null, null, ['title' => 'A'], null);
+    }
+
+    public function testUnreadableRootPageIsNotFound(): void
+    {
+        $this->readOnly = ['read::tl_page::1'];
+
+        $this->expectException(ToolException::class);
+        $this->expectExceptionMessage('Page 1 not found or not accessible.');
 
         $this->service()->propose($this->token(), 'article', 1, null, null, ['title' => 'A'], null);
     }
@@ -450,7 +468,7 @@ final class CreationServiceProposeTest extends ContaoTestCase
         $permissions = $this->createStub(Permissions::class);
         $permissions
             ->method('canRead')
-            ->willReturn(true)
+            ->willReturnCallback(fn (string $table, array $row): bool => ! \in_array('read::' . $table . '::' . $row['id'], $this->readOnly, true))
         ;
 
         $permissions

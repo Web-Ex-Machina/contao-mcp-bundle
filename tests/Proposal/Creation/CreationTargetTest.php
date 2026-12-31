@@ -124,6 +124,11 @@ final class CreationTargetTest extends ContaoTestCase
         $this->assertNull($this->target('content')->parentRow(10));
         $this->assertNull($this->target('page')->parentRow(999));
 
+        $this->assertSame('Page 1 is a root page: an article goes on a regular page.', $this->target('article')->wrongParentKind(1));
+        $this->assertNull($this->target('article')->wrongParentKind(10));
+        $this->assertNull($this->target('article')->wrongParentKind(999));
+        $this->assertNull($this->target('page')->wrongParentKind(1));
+
         $this->assertSame('page', $this->target('article')->getParentType());
         $this->assertSame('article', $this->target('content')->getParentType());
     }
