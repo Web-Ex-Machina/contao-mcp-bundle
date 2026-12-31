@@ -337,7 +337,7 @@ final class ApproveProposalsToolTest extends ContaoTestCase
             'target_type' => 'page',
             'target_id' => '1']);
 
-        $service = $this->createMock(ProposalService::class);
+        $service = $this->createStub(ProposalService::class);
         $service
             ->method('approve')
             ->willReturnCallback(fn (McpProposalModel $proposal): ProposalStatus => $this->approved($proposal, 20))
@@ -354,7 +354,7 @@ final class ApproveProposalsToolTest extends ContaoTestCase
         $this->add(5);
         $this->add(6);
 
-        $service = $this->createMock(ProposalService::class);
+        $service = $this->createStub(ProposalService::class);
         $service
             ->method('approve')
             ->willReturnCallback(

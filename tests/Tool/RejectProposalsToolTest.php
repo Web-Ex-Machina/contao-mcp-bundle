@@ -94,7 +94,7 @@ final class RejectProposalsToolTest extends ContaoTestCase
         $this->add(5);
         $this->add(6);
 
-        $service = $this->createMock(ProposalService::class);
+        $service = $this->createStub(ProposalService::class);
         $service
             ->method('reject')
             ->willReturnCallback(
