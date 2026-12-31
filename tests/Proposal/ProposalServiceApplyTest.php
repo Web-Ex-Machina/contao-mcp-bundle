@@ -232,6 +232,19 @@ final class ProposalServiceApplyTest extends ContaoTestCase
         $this->assertSame([], $this->applied);
     }
 
+    public function testWithdrawAppendsReasonToStoredReason(): void
+    {
+        $this->byId[1] = $this->proposal(['reason' => 'Because']);
+        $this->byId[2] = $this->proposal(['id' => 2,
+            'reason' => '']);
+
+        $this->service()->withdraw($this->token(), 1, 'Changed my mind');
+        $this->service()->withdraw($this->token(), 2, 'Nope');
+
+        $this->assertSame("Because\nWithdrawn: Changed my mind", $this->byId[1]->reason);
+        $this->assertSame('Withdrawn: Nope', $this->byId[2]->reason);
+    }
+
     public function testWithdrawRefusesReviewedOrForeign(): void
     {
         $cases = [

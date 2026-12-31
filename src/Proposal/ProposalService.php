@@ -188,7 +188,7 @@ class ProposalService
      *
      * @throws ToolException
      */
-    public function withdraw(McpTokenModel $token, int $proposalId): array
+    public function withdraw(McpTokenModel $token, int $proposalId, string|null $reason = null): array
     {
         $proposal = $this->framework->getAdapter(McpProposalModel::class)->findById($proposalId);
 
@@ -208,6 +208,12 @@ class ProposalService
 
         foreach ($withdrawn as $model) {
             $model->status = ProposalStatus::Withdrawn->value;
+
+            if ($reason !== null && $reason !== '') {
+                $stored = (string) $model->reason;
+                $model->reason = ($stored === '' ? '' : $stored . "\n") . 'Withdrawn: ' . $reason;
+            }
+
             $model->save();
         }
 
