@@ -125,7 +125,10 @@ class ProposalService
      * @param array<string, mixed>|string|null $editedValue
      * @param array<int, array<string, mixed>> $descendantFields edited fields by proposal ID
      *
-     * @throws AccessDeniedException if the reviewer may not edit the target
+     * @throws AccessDeniedException     if the reviewer may not edit the target
+     * @throws \LogicException           if already reviewed or the parent is a proposal not approved yet
+     * @throws \InvalidArgumentException if the edited value has the wrong kind
+     * @throws \RuntimeException         if the target is unknown or the insert fails
      */
     public function approve(McpProposalModel $proposal, BackendUser $reviewer, array|string|null $editedValue = null, bool $force = false, bool $withChildren = false, array $descendantFields = [], bool $publish = false): ProposalStatus
     {

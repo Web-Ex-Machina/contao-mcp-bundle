@@ -31,6 +31,9 @@ and a human stays in charge of every change.
 
 - No AI calls, no prompts, no model settings in Contao.
 - No direct write mode, not even as an option.
+  *Note (2026-12-31): replaced by the approve-in-chat design
+  (`2026-12-31-approve-in-chat-design.md`): with the opt-in `approve` scope, the user approves their
+  own proposals from the chat, as themselves, and every approval is logged.*
 - No Isotope, no Go Live, no Content Reminder, no install schemas yet. Those bundles will add their
   own tools later (see "Extension point").
 - No front end user access. Back office users only.

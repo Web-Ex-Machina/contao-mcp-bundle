@@ -5,6 +5,7 @@
 ### Added
 - `propose_create`: the AI proposes new pages, articles and text elements under an existing parent or under another pending proposal; the record is inserted only when a reviewer approves. Fields configurable with `contao_mcp.create_fields`.
 - `withdraw_proposal`: the AI withdraws its own pending proposals (a creation takes its pending children along).
+- Approve in the chat: a new token scope *Approve and publish* (`approve`, off by default, only for users with the review right) and the tools `approve_proposals` (applies the user's own proposals as the user, children included, and publishes new pages if the user may) and `reject_proposals`. Each approval and rejection is logged in the system log with the user and the token.
 - `list_proposals` shows `action`, `parentProposal`, `createdId` and the `withdrawn` status.
 
 ## [1.0.0] - 2026-12-29

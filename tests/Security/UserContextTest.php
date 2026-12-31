@@ -58,6 +58,7 @@ final class UserContextTest extends ContaoTestCase
         $this->assertSame($user, $tokenStorage->getToken()?->getUser());
         $this->assertSame(['ROLE_USER'], $tokenStorage->getToken()->getRoleNames());
         $this->assertSame($token, $context->current());
+        $this->assertSame($user, $context->user());
     }
 
     public function testUserWithoutMcpRightIsRefused(): void
@@ -96,5 +97,13 @@ final class UserContextTest extends ContaoTestCase
 
         $this->expectException(\LogicException::class);
         $context->current();
+    }
+
+    public function testUserWithoutLoginThrows(): void
+    {
+        $context = new UserContext($this->createContaoFrameworkStub(), $this->createStub(UserProviderInterface::class), new TokenStorage());
+
+        $this->expectException(\LogicException::class);
+        $context->user();
     }
 }
