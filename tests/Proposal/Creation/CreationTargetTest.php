@@ -199,6 +199,45 @@ final class CreationTargetTest extends ContaoTestCase
         $this->assertContains(['commit'], $this->calls);
     }
 
+    /**
+     * Like DC_Table::create(): the DCA defaults of the database fields, under the
+     * values this bundle sets.
+     */
+    public function testInsertAppliesDcaDefaultsUnderTheComputedRow(): void
+    {
+        $GLOBALS['TL_DCA']['tl_page']['fields'] = [
+            'enableCanonical' => ['default' => true,
+                'sql' => ['type' => 'boolean']],
+            'robots' => ['default' => 'index,follow',
+                'sql' => "varchar(32) NOT NULL default ''"],
+            'sitemap' => ['default' => ['map_default'],
+                'sql' => 'blob NULL'],
+            'published' => ['default' => '1',
+                'sql' => ['type' => 'boolean']],
+            'type' => ['default' => 'root',
+                'sql' => 'varchar(64)'],
+            'pageTitle' => ['default' => 'Default title',
+                'sql' => 'varchar(255)'],
+            'cuser' => ['default' => static fn (): int => 3,
+                'sql' => 'int(10)'],
+            'virtual' => ['default' => 'x'],
+        ];
+
+        $this->target('page')->insert(1, null, ['title' => 'Coffrage',
+            'pageTitle' => 'Mine'], 7);
+
+        $row = $this->inserted('tl_page');
+        $this->assertSame(1, $row['enableCanonical']);
+        $this->assertSame('index,follow', $row['robots']);
+        $this->assertSame(serialize(['map_default']), $row['sitemap']);
+        $this->assertSame('', $row['published']);
+        $this->assertSame('regular', $row['type']);
+        $this->assertSame('Mine', $row['pageTitle']);
+        $this->assertSame(1, $row['pid']);
+        $this->assertArrayNotHasKey('cuser', $row);
+        $this->assertArrayNotHasKey('virtual', $row);
+    }
+
     public function testInsertRenumbersSiblingsWithoutGap(): void
     {
         $this->rows['tl_page'][11]['sorting'] = 129;

@@ -117,7 +117,7 @@ abstract class AbstractCreationTarget implements CreationTargetInterface
         $this->connection->beginTransaction();
 
         try {
-            $row = $this->insertedRow($parentId, $fields, $authorId);
+            $row = $this->insertedRow($parentId, $fields, $authorId) + $this->dcaDefaults($table);
             $row['sorting'] = $this->sortingAfter($parentId, $after);
             $row['tstamp'] = time();
 
@@ -139,6 +139,32 @@ abstract class AbstractCreationTarget implements CreationTargetInterface
         $this->cacheTagManager->invalidateTags([\sprintf('contao.db.%s.%d', $this->parentTable(), $parentId)]);
 
         return $id;
+    }
+
+    /**
+     * The DCA defaults of the database fields, as DC_Table::create() applies them. A
+     * closure needs the DataContainer of the back office form: skipped.
+     *
+     * @return array<string, mixed>
+     */
+    private function dcaDefaults(string $table): array
+    {
+        $defaults = [];
+
+        foreach ($GLOBALS['TL_DCA'][$table]['fields'] ?? [] as $name => $config) {
+            if (! \is_array($config) || ! \array_key_exists('default', $config) || ! isset($config['sql']) || $config['default'] instanceof \Closure) {
+                continue;
+            }
+
+            $default = $config['default'];
+            $defaults[$name] = match (true) {
+                \is_array($default) => serialize($default),
+                \is_bool($default) => (int) $default,
+                default => $default,
+            };
+        }
+
+        return $defaults;
     }
 
     /**
