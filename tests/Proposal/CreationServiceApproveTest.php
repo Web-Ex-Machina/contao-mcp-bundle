@@ -223,6 +223,48 @@ final class CreationServiceApproveTest extends ContaoTestCase
         $this->assertSame('approved', $second->status);
     }
 
+    public function testChildFailingWithAnyExceptionLeavesSiblingsApprovable(): void
+    {
+        $page = $this->add(10);
+        $raw = $this->add(11, ['target_type' => 'article',
+            'target_table' => 'tl_article',
+            'target_id' => '',
+            'parent_proposal' => 10,
+            'new_value' => '{"fields":{"title":"A","alias":"raw"},"after":null}']);
+        $forbidden = $this->add(12, ['target_type' => 'article',
+            'target_table' => 'tl_article',
+            'target_id' => '',
+            'parent_proposal' => 10,
+            'new_value' => '{"fields":{"title":"Forbidden"},"after":null}']);
+        $allowed = $this->add(13, ['target_type' => 'article',
+            'target_table' => 'tl_article',
+            'target_id' => '',
+            'parent_proposal' => 10]);
+
+        $this->assertSame(ProposalStatus::Approved, $this->service()->approve($page, $this->reviewer(), null, true));
+
+        $this->assertSame('approved', $page->status);
+        $this->assertSame(['pending', 'pending', 'approved'], [$raw->status, $forbidden->status, $allowed->status]);
+        $this->assertSame(['500', '500', '500'], [$raw->target_id, $forbidden->target_id, $allowed->target_id]);
+        $this->assertSame(['page|1|null|{"title":"A"}|5', 'article|500|null|{"title":"A"}|5'], $this->inserted);
+    }
+
+    public function testInsertFailureIsAlwaysARuntimeException(): void
+    {
+        $proposal = $this->add(10, ['new_value' => '{"fields":{"title":"A","alias":"raw"},"after":null}']);
+
+        try {
+            $this->service()->approve($proposal, $this->reviewer());
+            $this->fail('Insert error swallowed');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('Callback failed.', $exception->getMessage());
+            $this->assertInstanceOf(\Exception::class, $exception->getPrevious());
+        }
+
+        $this->assertSame('pending', $proposal->status);
+        $this->assertSame([], $this->saved);
+    }
+
     public function testReviewerWithoutCreateRightIsRefused(): void
     {
         $this->denied = [1];
@@ -441,7 +483,7 @@ final class CreationServiceApproveTest extends ContaoTestCase
 
             $target
                 ->method('canCreate')
-                ->willReturnCallback(fn (int $parentId): bool => ! \in_array($parentId, $this->denied, true))
+                ->willReturnCallback(fn (int $parentId, array $fields): bool => ! \in_array($parentId, $this->denied, true) && ($fields['title'] ?? '') !== 'Forbidden')
             ;
 
             $target
@@ -455,6 +497,10 @@ final class CreationServiceApproveTest extends ContaoTestCase
                     function (int $parentId, int|null $after, array $fields, int $authorId) use ($type): int {
                         if (($fields['alias'] ?? '') === 'bad') {
                             throw new \RuntimeException('Alias "bad" exists.');
+                        }
+
+                        if (($fields['alias'] ?? '') === 'raw') {
+                            throw new \Exception('Callback failed.');
                         }
 
                         $this->inserted[] = implode('|', [$type, $parentId, json_encode($after), json_encode($fields, JSON_UNESCAPED_SLASHES), $authorId]);

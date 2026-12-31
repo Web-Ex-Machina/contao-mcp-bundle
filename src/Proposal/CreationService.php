@@ -196,23 +196,28 @@ class CreationService
         } catch (\Throwable $exception) {
             $proposal->new_value = $stored;
 
-            throw $exception;
+            // A save_callback or the database may throw anything: callers get a RuntimeException
+            throw $exception instanceof \RuntimeException ? $exception : new \RuntimeException($exception->getMessage(), 0, $exception);
         }
 
         $status = $this->review($proposal, $reviewer, ProposalStatus::Approved);
 
-        foreach ($this->children((int) $proposal->id) as $child) {
+        // All children first: one that fails below must not leave its siblings
+        // without a parent
+        $children = $this->children((int) $proposal->id);
+
+        foreach ($children as $child) {
             $child->target_id = (string) $proposal->created_id;
             $child->save();
+        }
 
-            if (! $withChildren) {
-                continue;
-            }
-
-            try {
-                $this->approve($child, $reviewer, null, true);
-            } catch (AccessDeniedException|\RuntimeException|\LogicException) {
-                // Stays pending under the new record, approvable on its own
+        if ($withChildren) {
+            foreach ($children as $child) {
+                try {
+                    $this->approve($child, $reviewer, null, true);
+                } catch (AccessDeniedException|\RuntimeException|\LogicException) {
+                    // Stays pending under the new record, approvable on its own
+                }
             }
         }
 
