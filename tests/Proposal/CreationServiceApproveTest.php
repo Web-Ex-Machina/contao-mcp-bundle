@@ -186,6 +186,34 @@ final class CreationServiceApproveTest extends ContaoTestCase
         $this->assertSame(502, $text->created_id);
     }
 
+    public function testApproveWithChildrenAppliesEachChildsEditedFields(): void
+    {
+        $page = $this->add(10, ['new_value' => '{"fields":{"title":"P"},"after":null}']);
+        $article = $this->add(11, ['target_type' => 'article',
+            'target_table' => 'tl_article',
+            'target_id' => '',
+            'parent_proposal' => 10,
+            'new_value' => '{"fields":{"title":"A"},"after":null}']);
+        $text = $this->add(12, ['target_type' => 'content',
+            'target_table' => 'tl_content',
+            'target_id' => '',
+            'parent_proposal' => 11,
+            'new_value' => '{"fields":{"text":"<p>T</p>"},"after":null}']);
+
+        $this->proposalService()->approve($page, $this->reviewer(), ['title' => 'P2'], false, true, [12 => ['text' => '<p>Edited</p>']]);
+
+        $this->assertSame(
+            [
+                'page|1|null|{"title":"P2"}|5',
+                'article|500|null|{"title":"A"}|5',
+                'content|501|null|{"text":"<p>Edited</p>"}|5',
+            ],
+            $this->inserted,
+        );
+        $this->assertSame('{"fields":{"text":"<p>Edited</p>"},"after":null}', $text->new_value);
+        $this->assertSame('approved', $article->status);
+    }
+
     public function testApprovingAParentMakesItsChildrenApprovable(): void
     {
         $page = $this->add(10);

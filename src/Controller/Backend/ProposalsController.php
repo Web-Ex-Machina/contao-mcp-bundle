@@ -130,8 +130,19 @@ class ProposalsController extends AbstractMcpController
                     continue;
                 }
 
-                $fields = \is_array($editedFields[$proposal->id] ?? null) ? $this->changedFields($proposal, $editedFields[$proposal->id]) : [];
-                $status = $this->proposalService->approve($proposal, $user, $fields === [] ? null : $fields, false, $action === 'approve_tree');
+                $fields = $this->changedFields($proposal, $editedFields);
+                $descendantFields = [];
+
+                // The children approved with it keep their own edits
+                if ($action === 'approve_tree') {
+                    foreach ($this->creations->descendants((int) $proposal->id) as $descendant) {
+                        if (($changed = $this->changedFields($descendant, $editedFields)) !== []) {
+                            $descendantFields[(int) $descendant->id] = $changed;
+                        }
+                    }
+                }
+
+                $status = $this->proposalService->approve($proposal, $user, $fields === [] ? null : $fields, false, $action === 'approve_tree', $descendantFields);
 
                 if ($status === ProposalStatus::Conflict) {
                     $message->addError($this->trans('parent_gone', (int) $proposal->id));
@@ -148,13 +159,18 @@ class ProposalsController extends AbstractMcpController
     /**
      * The edited creation fields that differ from the stored ones.
      *
-     * @param array<mixed> $posted
+     * @param array<mixed> $editedFields the posted fields of every row, by proposal ID
      *
      * @return array<string, string>
      */
-    private function changedFields(McpProposalModel $proposal, array $posted): array
+    private function changedFields(McpProposalModel $proposal, array $editedFields): array
     {
+        $posted = $editedFields[$proposal->id] ?? null;
         $changed = [];
+
+        if (! \is_array($posted)) {
+            return [];
+        }
 
         foreach ($this->creations->fields($proposal) as $name => $value) {
             if (isset($posted[$name]) && \is_scalar($posted[$name]) && (string) $posted[$name] !== self::display($value, $name)) {

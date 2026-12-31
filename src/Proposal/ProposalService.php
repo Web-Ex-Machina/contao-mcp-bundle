@@ -117,20 +117,22 @@ class ProposalService
      * if the live value changed since the proposal was made, unless $force is set.
      *
      * A creation is handed to CreationService::approve() ($editedValue: the edited
-     * fields; $force ignored; $withChildren approves its pending children too).
+     * fields; $force ignored; $withChildren approves its pending children too, each
+     * with its edited fields from $descendantFields).
      *
-     * @param array<string, mixed>|string|null $editedValue
+     * @param array<string, mixed>|string|null       $editedValue
+     * @param array<int, array<string, mixed>>       $descendantFields edited fields by proposal ID
      *
      * @throws AccessDeniedException if the reviewer may not edit the target
      */
-    public function approve(McpProposalModel $proposal, BackendUser $reviewer, array|string|null $editedValue = null, bool $force = false, bool $withChildren = false): ProposalStatus
+    public function approve(McpProposalModel $proposal, BackendUser $reviewer, array|string|null $editedValue = null, bool $force = false, bool $withChildren = false, array $descendantFields = []): ProposalStatus
     {
         if ($this->isCreation($proposal)) {
             if (\is_string($editedValue)) {
                 throw new \InvalidArgumentException('The edited fields of a creation must be an array.');
             }
 
-            return $this->creations->approve($proposal, $reviewer, $editedValue, $withChildren);
+            return $this->creations->approve($proposal, $reviewer, $editedValue, $withChildren, $descendantFields);
         }
 
         if (\is_array($editedValue)) {

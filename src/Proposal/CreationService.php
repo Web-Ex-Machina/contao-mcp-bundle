@@ -147,14 +147,15 @@ class CreationService
      * their parent; with $withChildren they are approved too, depth first, and one
      * that fails stays pending without undoing this one.
      *
-     * @param array<string, mixed>|null $editedFields merged over the stored fields
+     * @param array<string, mixed>|null        $editedFields     merged over the stored fields
+     * @param array<int, array<string, mixed>> $descendantFields the same for the children approved with it, by proposal ID
      *
      * @throws AccessDeniedException if the reviewer may not create the record
      * @throws \LogicException       if already reviewed or the parent is a proposal not approved yet
      * @throws ToolException         if the edited fields are invalid
      * @throws \RuntimeException     if the insert fails (nothing stays inserted)
      */
-    public function approve(McpProposalModel $proposal, BackendUser $reviewer, array|null $editedFields = null, bool $withChildren = false): ProposalStatus
+    public function approve(McpProposalModel $proposal, BackendUser $reviewer, array|null $editedFields = null, bool $withChildren = false, array $descendantFields = []): ProposalStatus
     {
         if ($proposal->action !== ProposalAction::Create->value) {
             throw new \LogicException(\sprintf('Proposal %d is not a creation.', $proposal->id));
@@ -214,7 +215,7 @@ class CreationService
         if ($withChildren) {
             foreach ($children as $child) {
                 try {
-                    $this->approve($child, $reviewer, null, true);
+                    $this->approve($child, $reviewer, $descendantFields[(int) $child->id] ?? null, true, $descendantFields);
                 } catch (AccessDeniedException|\RuntimeException|\LogicException) {
                     // Stays pending under the new record, approvable on its own
                 }

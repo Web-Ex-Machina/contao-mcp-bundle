@@ -341,6 +341,32 @@ final class ProposalsControllerTest extends ContaoTestCase
         $this->controller($service, $this->user(mcp: ['review']), message: $message)($this->post(['row_action' => 'approve_tree|1']));
     }
 
+    public function testApproveTreePassesEachChildsEditedFields(): void
+    {
+        $page = $this->creation(1, 'page', '10', fields: ['title' => 'P']);
+        $article = $this->creation(2, 'article', '', 1, ['title' => 'A']);
+        $text = $this->creation(3, 'content', '', 2, ['text' => '<p>T</p>']);
+
+        $service = $this->createMock(ProposalService::class);
+        $service
+            ->method('findReviewableByIds')
+            ->willReturn([$page])
+        ;
+
+        $service
+            ->expects($this->once())
+            ->method('approve')
+            ->with($page, $this->isInstanceOf(BackendUser::class), null, false, true, [3 => ['text' => '<p>Edited</p>']])
+            ->willReturn(ProposalStatus::Approved)
+        ;
+
+        $this->controller($service, $this->user(mcp: ['review']), $this->creations([1 => [$article],
+            2 => [$text]]))($this->post(['row_action' => 'approve_tree|1',
+                'fields' => ['1' => ['title' => 'P'],
+                    '2' => ['title' => 'A'],
+                    '3' => ['text' => '<p>Edited</p>']]]));
+    }
+
     public function testEditedCreationFieldsArePassed(): void
     {
         $service = $this->createMock(ProposalService::class);
@@ -596,6 +622,24 @@ final class ProposalsControllerTest extends ContaoTestCase
         $creations
             ->method('children')
             ->willReturnCallback(static fn (int $id): array => $children[$id] ?? [])
+        ;
+
+        $creations
+            ->method('descendants')
+            ->willReturnCallback(
+                static function (int $id) use ($children): array {
+                    $found = [];
+                    $add = static function (int $id) use (&$add, &$found, $children): void {
+                        foreach ($children[$id] ?? [] as $child) {
+                            $found[] = $child;
+                            $add((int) $child->id);
+                        }
+                    };
+                    $add($id);
+
+                    return $found;
+                }
+            )
         ;
         $creations
             ->method('getTarget')
